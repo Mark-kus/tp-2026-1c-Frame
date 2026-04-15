@@ -1,6 +1,6 @@
 #include "conexiones.h"
 
-int iniciar_servidor(char *puerto)
+int iniciar_servidor(char *puerto, t_log *logger)
 {
 	int socket_servidor;
 
@@ -27,7 +27,7 @@ int iniciar_servidor(char *puerto)
 	return socket_servidor;
 }
 
-int esperar_cliente(int socket_servidor)
+int esperar_cliente(int socket_servidor, t_log *logger)
 {
 	// Aceptamos un nuevo cliente
 	int socket_cliente = accept(socket_servidor, NULL, NULL);
