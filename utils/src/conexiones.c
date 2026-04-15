@@ -1,6 +1,6 @@
 #include "conexiones.h"
 
-int iniciar_servidor(char* puerto)
+int iniciar_servidor(char *puerto)
 {
 	int socket_servidor;
 
@@ -15,8 +15,8 @@ int iniciar_servidor(char* puerto)
 
 	// Creamos el socket de escucha del servidor
 	socket_servidor = socket(servinfo->ai_family,
-							servinfo->ai_socktype,
-							servinfo->ai_protocol);
+							 servinfo->ai_socktype,
+							 servinfo->ai_protocol);
 	// Asociamos el socket a un puerto
 	bind(socket_servidor, servinfo->ai_addr, servinfo->ai_addrlen);
 	// Escuchamos las conexiones entrantes
@@ -36,8 +36,7 @@ int esperar_cliente(int socket_servidor)
 	return socket_cliente;
 }
 
-
-int crear_conexion(char *ip, char* puerto)
+int crear_conexion(char *ip, char *puerto)
 {
 	struct addrinfo hints;
 	struct addrinfo *server_info;
