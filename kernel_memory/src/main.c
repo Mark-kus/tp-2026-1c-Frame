@@ -11,4 +11,5 @@ int main(int argc, char *argv[])
     int server_fd = iniciar_servidor(puerto_escucha, logger);
     log_info(logger, "Servidor listo para recibir al cliente");
     int cliente_fd = esperar_cliente(server_fd, logger);
+    int num;
 }
