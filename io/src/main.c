@@ -1,6 +1,34 @@
-#include <utils/hello.h>
+#include "main.h"
 
 int main(int argc, char* argv[]) {
-    saludar("io");
+    t_log* logger_io=log_create("io.log","IO",true,LOG_LEVEL_INFO);
+    
+    int conexion_io;
+    char *puerto,*ip;
+    t_config* configuracion_io;
+
+    configuracion_io=config_create("io.config");
+    if (configuracion_io==NULL){
+        abort();
+    }
+
+    ip=config_get_string_value(configuracion_io,"IP");
+    puerto=config_get_string_value(configuracion_io,"PUERTO");
+
+    log_info(logger_io,"IP: %s",ip);
+    log_info(logger_io,"Puerto: %s",puerto);
+
+    conexion_io=crear_conexion(ip,puerto);
+    if(conexion_io==-1){
+        log_error(logger_io,"## Falló la conexión con Kernel Memory"); //Consultar por el uso de perror para manejo de errores
+    }else{
+        log_info(logger_io,"## Conectado a Kernel Memory");
+    }
+
+
+
+
+
     return 0;
 }
+
