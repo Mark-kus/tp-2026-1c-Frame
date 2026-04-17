@@ -10,7 +10,6 @@
 #include <string.h>
 #include <commons/config.h>
 #include <commons/log.h>
-
-#include "../../utils/src/conexiones.h"
+#include <conexiones.h>
 
 #endif
