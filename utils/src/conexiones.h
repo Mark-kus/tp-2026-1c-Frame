@@ -7,10 +7,11 @@
 #include <unistd.h>
 #include <netdb.h>
 #include <commons/log.h>
-#include <commons/collections/list.h>
+#include<commons/config.h>
 #include <string.h>
 #include <assert.h>
 
+t_config* iniciar_config(void);
 int iniciar_servidor(char *, t_log *logger);
 int esperar_cliente(int, t_log *logger);
 int crear_conexion(char *ip, char *puerto);
