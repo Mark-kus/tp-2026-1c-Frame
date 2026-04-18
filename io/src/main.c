@@ -2,6 +2,8 @@
 
 int main(int argc, char *argv[])
 {
+    //char* config=argv[1];
+    //char* nombre_io=argv[2];
     t_log *logger_io = log_create("io.log", "IO", true, LOG_LEVEL_INFO);
 
     int conexion_io;
@@ -14,8 +16,8 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    ip = config_get_string_value(configuracion_io, "IP");
-    puerto = config_get_string_value(configuracion_io, "PUERTO");
+    ip = config_get_string_value(configuracion_io, "IP_KERNEL_SCHEDULER");
+    puerto = config_get_string_value(configuracion_io, "PUERTO_KERNEL_SCHEDULER");
 
     log_info(logger_io, "IP: %s", ip);
     log_info(logger_io, "Puerto: %s", puerto);
@@ -23,11 +25,11 @@ int main(int argc, char *argv[])
     conexion_io = crear_conexion(ip, puerto);
     if (conexion_io == -1)
     {
-        log_error(logger_io, "## Falló la conexión con Kernel Memory"); // Consultar por el uso de perror para manejo de errores
+        log_error(logger_io, "## Falló la conexión con Kernel Scheduler"); // Consultar por el uso de perror para manejo de errores
     }
     else
     {
-        log_info(logger_io, "## Conectado a Kernel Memory");
+        log_info(logger_io, "## Conectado a Kernel Scheduler");
     }
 
     // Handshake!
