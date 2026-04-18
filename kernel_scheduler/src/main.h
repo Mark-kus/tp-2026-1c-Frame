@@ -11,5 +11,8 @@
 #include <commons/config.h>
 #include <commons/log.h>
 #include <conexiones.h>
+#include <pthread.h>
+
+
 
 #endif

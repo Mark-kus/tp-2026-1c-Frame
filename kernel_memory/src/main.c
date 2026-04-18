@@ -3,7 +3,7 @@
 // Definir logger como variable global porque otros módulos (por ejemplo mensajes.h) lo usan como extern.
 t_log *logger;
 
-void atender_cliente(void* fd_conexion_ptr) {
+void* atender_cliente(void* fd_conexion_ptr) {
     int fd_conexion = *((int*)fd_conexion_ptr);
     free(fd_conexion_ptr);
 
@@ -16,7 +16,7 @@ void atender_cliente(void* fd_conexion_ptr) {
     if (bytes <= 0) {
         log_error(logger, "Error al recibir handshake del cliente");
         close(fd_conexion);
-        return;
+        
     }
 
     if (handshake == 1) {
@@ -30,8 +30,9 @@ void atender_cliente(void* fd_conexion_ptr) {
         bytes = send(fd_conexion, &resultError, sizeof(int32_t), 0);
         log_error(logger, "Error: handshake inválido recibido del cliente");
     }
-
+    
     close(fd_conexion);
+    return NULL;
 }
 
 int main(int argc, char *argv[])
@@ -62,7 +63,7 @@ int main(int argc, char *argv[])
      *fd_conexion_ptr = accept(fd_escucha, NULL, NULL);
      pthread_create(&thread,
                     NULL,
-                    (void*) atender_cliente,
+                    atender_cliente,
                     fd_conexion_ptr);
      pthread_detach(thread);
 }
