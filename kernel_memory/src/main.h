@@ -6,6 +6,7 @@
 #include <string.h>
 #include <commons/log.h>
 #include <commons/config.h>
-#include "../../utils/src/conexiones.h"
+#include <pthread.h>
+#include <conexiones.h>
 
 #endif

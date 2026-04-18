@@ -36,6 +36,16 @@ int esperar_cliente(int socket_servidor, t_log *logger)
 	return socket_cliente;
 }
 
+
+t_config* iniciar_config(void)
+{
+	t_config* nuevo_config;
+
+	nuevo_config = config_create("cliente.config");
+
+	return nuevo_config;
+}
+
 int crear_conexion(char *ip, char *puerto)
 {
 	struct addrinfo hints;
@@ -44,7 +54,6 @@ int crear_conexion(char *ip, char *puerto)
 	memset(&hints, 0, sizeof(hints));
 	hints.ai_family = AF_INET;
 	hints.ai_socktype = SOCK_STREAM;
-	hints.ai_flags = AI_PASSIVE;
 
 	getaddrinfo(ip, puerto, &hints, &server_info);
 
