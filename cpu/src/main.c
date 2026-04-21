@@ -47,14 +47,27 @@ int main(int argc, char *argv[])
     fd_sock_memory = crear_conexion(ip_memory, puerto_memory);
     fd_sock_stick = crear_conexion(ip_stick, puerto_stick);
 
+    int *fd_sock_scheduler_ptr = malloc(sizeof(int));
+    int *fd_sock_memory_ptr = malloc(sizeof(int));
+    int *fd_sock_stick_ptr = malloc(sizeof(int));
+
+    if (fd_sock_scheduler_ptr == NULL || fd_sock_memory_ptr == NULL || fd_sock_stick_ptr == NULL)
+    {
+        abort();
+    }
+
+    *fd_sock_scheduler_ptr = fd_sock_scheduler;
+    *fd_sock_memory_ptr = fd_sock_memory;
+    *fd_sock_stick_ptr = fd_sock_stick;
+
     // Pasarle las funciones a los hilos y ejecutarlos
-    pthread_create(&thread_scheduler, NULL, conectar_sock, &fd_sock_scheduler);
+    pthread_create(&thread_scheduler, NULL, conectar_sock, fd_sock_scheduler_ptr);
     pthread_detach(thread_scheduler);
 
-    pthread_create(&thread_memory, NULL, conectar_sock, &fd_sock_memory);
+    pthread_create(&thread_memory, NULL, conectar_sock, fd_sock_memory_ptr);
     pthread_detach(thread_memory);
 
-    pthread_create(&thread_stick, NULL, conectar_sock, &fd_sock_stick);
+    pthread_create(&thread_stick, NULL, conectar_sock, fd_sock_stick_ptr);
     pthread_detach(thread_stick);
 
     while (1)
