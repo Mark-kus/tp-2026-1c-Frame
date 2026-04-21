@@ -8,7 +8,12 @@ void *atender_sock(void *fd_conexion_ptr)
     free(fd_conexion_ptr);
 
     log_info(logger, "## Cliente conectado al scheduler");
-    procesar_handshake_servidor(fd_conexion);
+    if (procesar_handshake_servidor(fd_conexion) == -1)
+    {
+        return NULL;
+    }
+
+    liberar_conexion(fd_conexion);
 
     return NULL;
 }

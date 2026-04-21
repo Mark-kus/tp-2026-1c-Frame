@@ -153,7 +153,7 @@ void realizar_handshake_cliente(int socket_fd)
 	}
 }
 
-void procesar_handshake_servidor(int socket_fd)
+int procesar_handshake_servidor(int socket_fd)
 {
 	size_t bytes;
 	int32_t handshake;
@@ -165,7 +165,7 @@ void procesar_handshake_servidor(int socket_fd)
 	{
 		log_error(logger, "Error al recibir handshake del cliente");
 		close(socket_fd);
-		return;
+		return -1;
 	}
 
 	if (handshake == 1)
@@ -174,19 +174,28 @@ void procesar_handshake_servidor(int socket_fd)
 		if (bytes <= 0)
 		{
 			log_error(logger, "Error al enviar resultado OK del handshake");
+			close(socket_fd);
+			return -1;
 		}
 		else
 		{
 			log_info(logger, "Handshake exitoso con cliente");
+			return 0;
 		}
 	}
 	else
 	{
 		bytes = send(socket_fd, &resultError, sizeof(int32_t), 0);
+		if (bytes <= 0)
+		{
+			log_error(logger, "Error al enviar resultado ERROR del handshake");
+		}
 		log_error(logger, "Error: handshake inválido recibido del cliente");
+		close(socket_fd);
+		return -1;
 	}
 
-	close(socket_fd);
+	return -1;
 }
 
 char *config_get_required(t_config *config, char *key)
