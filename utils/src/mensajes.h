@@ -17,9 +17,7 @@ typedef enum
 	PAQUETE
 }op_code;
 
-//le aclaro que el logger es externo para que no me tire error 
-//de variable no declarada en mensajes.c, la idea es que si se
-// llama a esta funcion debe haber un logger creado 
+// Logger externo que debe estar definido en cada módulo
 extern t_log* logger; 
 
 void* recibir_buffer(int*, int);

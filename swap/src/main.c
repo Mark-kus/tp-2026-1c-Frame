@@ -1,5 +1,8 @@
 #include "main.h"
 
+// Definir logger como variable global
+t_log* logger;
+
 int main(int argc, char* argv[]) {
     
     int socket_kernel;
@@ -7,7 +10,7 @@ int main(int argc, char* argv[]) {
 	char* puerto_memory;
 
     // Leer el archivo de configuración del kernel memory
-	t_log* logger = log_create("swap.log", "SWAP",true, LOG_LEVEL_INFO);
+	logger = log_create("swap.log", "SWAP",true, LOG_LEVEL_INFO);
 
     // Leer el archivo de configuración del kernel memory
 	t_config* config = config_create("swap.config");

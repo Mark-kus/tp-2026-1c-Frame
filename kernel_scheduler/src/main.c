@@ -1,5 +1,8 @@
 #include "main.h"
 
+// Definir logger como variable global
+t_log *logger;
+
 void *conectar_sock_thread(void *fd_sock_ptr)
 {
     int fd_sock = *(int*)fd_sock_ptr;
@@ -48,9 +51,7 @@ int main(int argc, char *argv[])
     char *puerto;
     char* puerto_server;
    
-    
-
-    t_log *logger = log_create("scheduler.log", "SCHEDULER", true, LOG_LEVEL_TRACE);
+    logger = log_create("scheduler.log", "SCHEDULER", true, LOG_LEVEL_TRACE);
     t_config *config = config_create("scheduler.config");
     
 
@@ -77,11 +78,11 @@ int main(int argc, char *argv[])
 
 
     //Iniciamos servidor
-    int server_fd =iniciar_servidor(puerto_server,logger);
+    int server_fd = iniciar_servidor(puerto_server);
     
  
    while (1) {
-    int cliente_fd = esperar_cliente(server_fd, logger);
+    int cliente_fd = esperar_cliente(server_fd);
 
     if (cliente_fd == -1) {
         log_error(logger, "Error al conectar");

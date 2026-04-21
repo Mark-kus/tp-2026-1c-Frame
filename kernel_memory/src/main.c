@@ -1,7 +1,7 @@
 #include "main.h"
 
-// Definir logger como variable global porque otros módulos (por ejemplo mensajes.h) lo usan como extern.
-t_log *logger;
+// Definir logger como variable global
+t_log* logger;
 
 void* atender_cliente(void* fd_conexion_ptr) {
     int fd_conexion = *((int*)fd_conexion_ptr);
@@ -47,7 +47,7 @@ int main(int argc, char *argv[])
     }
 
     puerto_escucha = config_get_string_value(config, "PORT_KERNEL_MEMORY");
-    int fd_escucha = iniciar_servidor(puerto_escucha, logger);
+    int fd_escucha = iniciar_servidor(puerto_escucha);
      if (fd_escucha == -1) {
         log_error(logger, "Error al iniciar servidor");
         return EXIT_FAILURE;

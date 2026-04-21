@@ -11,9 +11,12 @@
 #include <string.h>
 #include <assert.h>
 
+// Logger externo que debe estar definido en cada módulo
+extern t_log* logger;
+
 t_config* iniciar_config(void);
-int iniciar_servidor(char *, t_log *logger);
-int esperar_cliente(int, t_log *logger);
+int iniciar_servidor(char *);
+int esperar_cliente(int);
 int crear_conexion(char *ip, char *puerto);
 void liberar_conexion(int socket_cliente);
 

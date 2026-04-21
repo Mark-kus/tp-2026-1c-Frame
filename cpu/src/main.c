@@ -1,5 +1,8 @@
 #include "main.h"
 
+// Definir logger como variable global
+t_log *logger;
+
 char *get_required_property(t_config *config, t_log *logger, const char *key)
 {
     if (!config_has_property(config, key))
@@ -13,8 +16,6 @@ char *get_required_property(t_config *config, t_log *logger, const char *key)
 void *conectar_sock_thread(void *fd_sock_ptr)
 {
     int fd_sock = *(int *)fd_sock_ptr;
-
-    t_log *logger = log_create("cpu.log", "cpu", true, LOG_LEVEL_INFO);
 
     log_info(logger, "## Conectado ");
     size_t bytes;
@@ -54,7 +55,7 @@ void *conectar_sock_thread(void *fd_sock_ptr)
 int main(int argc, char *argv[])
 {
     // Definir logger y validarlo
-    t_log *logger = log_create("cpu.log", "cpu", true, LOG_LEVEL_INFO);
+    logger = log_create("cpu.log", "cpu", true, LOG_LEVEL_INFO);
     if (logger == NULL)
     {
         abort();
