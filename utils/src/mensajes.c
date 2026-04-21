@@ -16,9 +16,31 @@ void *recibir_buffer(int *size, int socket_cliente)
 {
 	void *buffer;
 
-	recv(socket_cliente, size, sizeof(int), MSG_WAITALL);
+	if (recv(socket_cliente, size, sizeof(int), MSG_WAITALL) <= 0)
+	{
+		log_error(logger, "Error al recibir el tamanio del buffer");
+		return NULL;
+	}
+
+	if (*size <= 0)
+	{
+		log_error(logger, "Tamanio de buffer invalido");
+		return NULL;
+	}
+
 	buffer = malloc(*size);
-	recv(socket_cliente, buffer, *size, MSG_WAITALL);
+	if (buffer == NULL)
+	{
+		log_error(logger, "No se pudo reservar memoria para el buffer");
+		return NULL;
+	}
+
+	if (recv(socket_cliente, buffer, *size, MSG_WAITALL) <= 0)
+	{
+		log_error(logger, "Error al recibir el contenido del buffer");
+		free(buffer);
+		return NULL;
+	}
 
 	return buffer;
 }
@@ -32,12 +54,22 @@ t_list *recibir_paquete(int socket_cliente)
 	int tamanio;
 
 	buffer = recibir_buffer(&size, socket_cliente);
+	if (buffer == NULL)
+	{
+		return valores;
+	}
+
 	while (desplazamiento < size)
 	{
-		memcpy(&tamanio, buffer + desplazamiento, sizeof(int));
+		memcpy(&tamanio, (char *)buffer + desplazamiento, sizeof(int));
 		desplazamiento += sizeof(int);
 		char *valor = malloc(tamanio);
-		memcpy(valor, buffer + desplazamiento, tamanio);
+		if (valor == NULL)
+		{
+			log_error(logger, "No se pudo reservar memoria para un valor del paquete");
+			break;
+		}
+		memcpy(valor, (char *)buffer + desplazamiento, tamanio);
 		desplazamiento += tamanio;
 		list_add(valores, valor);
 	}
@@ -49,6 +81,10 @@ void recibir_mensaje(int socket_cliente)
 {
 	int size;
 	char *buffer = recibir_buffer(&size, socket_cliente);
+	if (buffer == NULL)
+	{
+		return;
+	}
 	log_info(logger, "Me llego el mensaje %s", buffer);
 	free(buffer);
 }

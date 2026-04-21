@@ -6,22 +6,46 @@ int iniciar_servidor(char *puerto)
 	int socket_servidor;
 
 	struct addrinfo hints, *servinfo;
+	int resultado_getaddrinfo;
 
 	memset(&hints, 0, sizeof(hints));
 	hints.ai_family = AF_INET;
 	hints.ai_socktype = SOCK_STREAM;
 	hints.ai_flags = AI_PASSIVE;
 
-	getaddrinfo(NULL, puerto, &hints, &servinfo);
+	resultado_getaddrinfo = getaddrinfo(NULL, puerto, &hints, &servinfo);
+	if (resultado_getaddrinfo != 0)
+	{
+		log_error(logger, "Error al obtener informacion de direccion: %s", gai_strerror(resultado_getaddrinfo));
+		return -1;
+	}
 
 	// Creamos el socket de escucha del servidor
 	socket_servidor = socket(servinfo->ai_family,
 							 servinfo->ai_socktype,
 							 servinfo->ai_protocol);
+	if (socket_servidor == -1)
+	{
+		log_error(logger, "Error al crear socket de servidor");
+		freeaddrinfo(servinfo);
+		return -1;
+	}
 	// Asociamos el socket a un puerto
-	bind(socket_servidor, servinfo->ai_addr, servinfo->ai_addrlen);
+	if (bind(socket_servidor, servinfo->ai_addr, servinfo->ai_addrlen) == -1)
+	{
+		log_error(logger, "Error al asociar socket de servidor al puerto");
+		close(socket_servidor);
+		freeaddrinfo(servinfo);
+		return -1;
+	}
 	// Escuchamos las conexiones entrantes
-	listen(socket_servidor, SOMAXCONN);
+	if (listen(socket_servidor, SOMAXCONN) == -1)
+	{
+		log_error(logger, "Error al poner el socket de servidor en escucha");
+		close(socket_servidor);
+		freeaddrinfo(servinfo);
+		return -1;
+	}
 	freeaddrinfo(servinfo);
 	log_trace(logger, "Listo para escuchar a mi cliente");
 
@@ -32,6 +56,12 @@ int esperar_cliente(int socket_servidor)
 {
 	// Aceptamos un nuevo cliente
 	int socket_cliente = accept(socket_servidor, NULL, NULL);
+	if (socket_cliente == -1)
+	{
+		log_error(logger, "Error al aceptar un cliente");
+		return -1;
+	}
+
 	log_info(logger, "Se conecto un cliente!");
 
 	return socket_cliente;
@@ -50,20 +80,38 @@ int crear_conexion(char *ip, char *puerto)
 {
 	struct addrinfo hints;
 	struct addrinfo *server_info;
+	int resultado_getaddrinfo;
 
 	memset(&hints, 0, sizeof(hints));
 	hints.ai_family = AF_INET;
 	hints.ai_socktype = SOCK_STREAM;
 
-	getaddrinfo(ip, puerto, &hints, &server_info);
+	resultado_getaddrinfo = getaddrinfo(ip, puerto, &hints, &server_info);
+	if (resultado_getaddrinfo != 0)
+	{
+		log_error(logger, "Error al obtener informacion de direccion: %s", gai_strerror(resultado_getaddrinfo));
+		return -1;
+	}
 
 	// Ahora vamos a crear el socket.
 	int socket_cliente = socket(server_info->ai_family,
 								server_info->ai_socktype,
 								server_info->ai_protocol);
+	if (socket_cliente == -1)
+	{
+		log_error(logger, "Error al crear socket cliente");
+		freeaddrinfo(server_info);
+		return -1;
+	}
 
 	// Ahora que tenemos el socket, vamos a conectarlo
-	connect(socket_cliente, server_info->ai_addr, server_info->ai_addrlen);
+	if (connect(socket_cliente, server_info->ai_addr, server_info->ai_addrlen) == -1)
+	{
+		log_error(logger, "Error al conectar socket cliente");
+		close(socket_cliente);
+		freeaddrinfo(server_info);
+		return -1;
+	}
 
 	freeaddrinfo(server_info);
 
