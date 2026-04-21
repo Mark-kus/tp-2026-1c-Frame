@@ -56,8 +56,8 @@ int main(int argc, char *argv[])
 
     // Leo los valores del config y los guardamos en nuestras vars
     ip = config_get_string_value(config, "IP_KERNEL_MEMORY");
-    puerto = config_get_string_value(config, "PUERTO_KERNEL_MEMORY");
-    puerto_server = config_get_string_value(config, "PUERTO_ESCUCHA");
+    puerto = config_get_string_value(config, "PORT_KERNEL_MEMORY");
+    puerto_server = config_get_string_value(config, "PORT_KERNEL_SCHEDULER");
 
      // loggeamos para ver que haya leido correctamente
     log_info(logger, "%s", ip);

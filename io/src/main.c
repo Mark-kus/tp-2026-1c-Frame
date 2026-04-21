@@ -17,7 +17,7 @@ int main(int argc, char *argv[])
     }
 
     ip = config_get_string_value(configuracion_io, "IP_KERNEL_SCHEDULER");
-    puerto = config_get_string_value(configuracion_io, "PUERTO_KERNEL_SCHEDULER");
+    puerto = config_get_string_value(configuracion_io, "PORT_KERNEL_SCHEDULER");
 
     log_info(logger_io, "IP: %s", ip);
     log_info(logger_io, "Puerto: %s", puerto);

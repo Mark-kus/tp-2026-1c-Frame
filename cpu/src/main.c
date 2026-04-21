@@ -81,12 +81,12 @@ int main(int argc, char *argv[])
         *ip_stick;
 
     // Validar y obtener puertos e ips desde el config
-    ip_scheduler = get_required_property(configuracion, logger, "IP_SCHEDULER");
-    ip_memory = get_required_property(configuracion, logger, "IP_MEMORY");
-    ip_stick = get_required_property(configuracion, logger, "IP_STICK");
-    puerto_scheduler = get_required_property(configuracion, logger, "PUERTO_SCHEDULER");
-    puerto_memory = get_required_property(configuracion, logger, "PUERTO_MEMORY");
-    puerto_stick = get_required_property(configuracion, logger, "PUERTO_STICK");
+    ip_scheduler = get_required_property(configuracion, logger, "IP_KERNEL_SCHEDULER");
+    ip_memory = get_required_property(configuracion, logger, "IP_KERNEL_MEMORY");
+    ip_stick = get_required_property(configuracion, logger, "IP_MEMORY_STICK");
+    puerto_scheduler = get_required_property(configuracion, logger, "PORT_KERNEL_SCHEDULER");
+    puerto_memory = get_required_property(configuracion, logger, "PORT_KERNEL_MEMORY");
+    puerto_stick = get_required_property(configuracion, logger, "PORT_MEMORY_STICK");
 
     // Definir hilos y args para conectarse a cada socket
     pthread_t thread_scheduler, thread_memory, thread_stick;

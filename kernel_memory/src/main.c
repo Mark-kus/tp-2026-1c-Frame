@@ -46,7 +46,7 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    puerto_escucha = config_get_string_value(config, "PUERTO_ESCUCHA");
+    puerto_escucha = config_get_string_value(config, "PORT_KERNEL_MEMORY");
     int fd_escucha = iniciar_servidor(puerto_escucha, logger);
      if (fd_escucha == -1) {
         log_error(logger, "Error al iniciar servidor");

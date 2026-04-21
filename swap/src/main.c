@@ -15,12 +15,12 @@ int main(int argc, char* argv[]) {
     if (config == NULL) {
 		log_error(logger, "No se pudo leer el archivo de configuración del kernel_memory");
 	} else {
-		ip_memory = config_get_string_value(config, "MEMORY_IP");
-		puerto_memory = config_get_string_value(config, "MEMORY_PORT");
+		ip_memory = config_get_string_value(config, "IP_KERNEL_MEMORY");
+		puerto_memory = config_get_string_value(config, "PORT_KERNEL_MEMORY");
 
 		log_info(logger, "Archivo de configuración leído correctamente");
 		log_info(logger, "IP: %s", ip_memory);
-		log_info(logger, "PUERTO_ESCUCHA: %s", puerto_memory);
+		log_info(logger, "PORT_KERNEL_MEMORY: %s", puerto_memory);
 	}
 
     socket_kernel = crear_conexion(ip_memory ,puerto_memory);
