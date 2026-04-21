@@ -19,6 +19,8 @@ int main(int argc, char *argv[])
 	if (config == NULL)
 	{
 		log_error(logger, "No se pudo leer el archivo de configuración del kernel_memory");
+		log_destroy(logger);
+		return EXIT_FAILURE;
 	}
 	else
 	{
