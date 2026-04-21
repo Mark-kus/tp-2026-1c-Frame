@@ -14,9 +14,9 @@ int main(int argc, char *argv[])
     t_config *config = config_create("scheduler.config");
 
     // Leo los valores del config y los guardamos en nuestras vars
-    ip = config_get_string_value(config, "IP_KERNEL_MEMORY");
-    puerto = config_get_string_value(config, "PORT_KERNEL_MEMORY");
-    puerto_server = config_get_string_value(config, "PORT_KERNEL_SCHEDULER");
+    ip = config_get_required(config, "IP_KERNEL_MEMORY");
+    puerto = config_get_required(config, "PORT_KERNEL_MEMORY");
+    puerto_server = config_get_required(config, "PORT_KERNEL_SCHEDULER");
 
     // loggeamos para ver que haya leido correctamente
     log_info(logger, "%s", ip);

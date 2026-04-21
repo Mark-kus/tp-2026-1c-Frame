@@ -22,8 +22,8 @@ int main(int argc, char *argv[])
 	}
 	else
 	{
-		ip_memory = config_get_string_value(config, "IP_KERNEL_MEMORY");
-		puerto_memory = config_get_string_value(config, "PORT_KERNEL_MEMORY");
+		ip_memory = config_get_required(config, "IP_KERNEL_MEMORY");
+		puerto_memory = config_get_required(config, "PORT_KERNEL_MEMORY");
 
 		log_info(logger, "Archivo de configuración leído correctamente");
 		log_info(logger, "IP: %s", ip_memory);

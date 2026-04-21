@@ -17,8 +17,8 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    ip = config_get_string_value(configuracion_io, "IP_KERNEL_SCHEDULER");
-    puerto = config_get_string_value(configuracion_io, "PORT_KERNEL_SCHEDULER");
+    ip = config_get_required(configuracion_io, "IP_KERNEL_SCHEDULER");
+    puerto = config_get_required(configuracion_io, "PORT_KERNEL_SCHEDULER");
 
     log_info(logger, "IP: %s", ip);
     log_info(logger, "Puerto: %s", puerto);

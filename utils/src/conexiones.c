@@ -140,3 +140,13 @@ void procesar_handshake_servidor(int socket_fd)
 
 	close(socket_fd);
 }
+
+char *config_get_required(t_config *config, const char *key)
+{
+	if (!config_has_property(config, key))
+	{
+		log_error(logger, "No se encontro la propiedad %s en el archivo config", key);
+		abort();
+	}
+	return config_get_string_value(config, key);
+}

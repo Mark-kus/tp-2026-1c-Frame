@@ -3,16 +3,6 @@
 // Definir logger como variable global
 t_log *logger;
 
-char *get_required_property(t_config *config, t_log *logger, const char *key)
-{
-    if (!config_has_property(config, key))
-    {
-        log_error(logger, "No se encontro la propiedad %s en el archivo cpu.config", key);
-        abort();
-    }
-    return config_get_string_value(config, key);
-}
-
 int main(int argc, char *argv[])
 {
     // Definir logger y validarlo
@@ -43,12 +33,12 @@ int main(int argc, char *argv[])
         *ip_stick;
 
     // Validar y obtener puertos e ips desde el config
-    ip_scheduler = get_required_property(configuracion, logger, "IP_KERNEL_SCHEDULER");
-    ip_memory = get_required_property(configuracion, logger, "IP_KERNEL_MEMORY");
-    ip_stick = get_required_property(configuracion, logger, "IP_MEMORY_STICK");
-    puerto_scheduler = get_required_property(configuracion, logger, "PORT_KERNEL_SCHEDULER");
-    puerto_memory = get_required_property(configuracion, logger, "PORT_KERNEL_MEMORY");
-    puerto_stick = get_required_property(configuracion, logger, "PORT_MEMORY_STICK");
+    ip_scheduler = config_get_required(configuracion, "IP_KERNEL_SCHEDULER");
+    ip_memory = config_get_required(configuracion, "IP_KERNEL_MEMORY");
+    ip_stick = config_get_required(configuracion, "IP_MEMORY_STICK");
+    puerto_scheduler = config_get_required(configuracion, "PORT_KERNEL_SCHEDULER");
+    puerto_memory = config_get_required(configuracion, "PORT_KERNEL_MEMORY");
+    puerto_stick = config_get_required(configuracion, "PORT_MEMORY_STICK");
 
     // Definir hilos y args para conectarse a cada socket
     pthread_t thread_scheduler, thread_memory, thread_stick;
