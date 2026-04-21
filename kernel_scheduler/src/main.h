@@ -13,5 +13,6 @@
 #include <conexiones.h>
 #include <pthread.h>
 #include "conectar_sock.h"
+#include "atender_sock.h"
 
 #endif

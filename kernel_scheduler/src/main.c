@@ -56,11 +56,10 @@ int main(int argc, char *argv[])
             pthread_create(
                 &hilo_aceptar,
                 NULL,
-                conectar_sock,
+                atender_sock,
                 (void *)socket_ptr);
 
             pthread_detach(hilo_aceptar);
-            free(socket_ptr);
         }
     }
 }
