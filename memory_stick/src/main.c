@@ -8,38 +8,7 @@ void atender_cliente(void *fd_conexion_ptr)
     int fd_conexion = *((int *)fd_conexion_ptr);
     free(fd_conexion_ptr);
 
-    size_t bytes;
-    int32_t handshake;
-    int32_t resultOk = 0;
-    int32_t resultError = -1;
-
-    bytes = recv(fd_conexion, &handshake, sizeof(int32_t), MSG_WAITALL);
-    if (bytes <= 0)
-    {
-        log_error(logger, "Error al recibir handshake del cliente");
-        close(fd_conexion);
-        return;
-    }
-
-    if (handshake == 1)
-    {
-        bytes = send(fd_conexion, &resultOk, sizeof(int32_t), 0);
-        if (bytes <= 0)
-        {
-            log_error(logger, "Error al enviar resultado OK del handshake");
-        }
-        else
-        {
-            log_info(logger, "Handshake exitoso con cliente");
-        }
-    }
-    else
-    {
-        bytes = send(fd_conexion, &resultError, sizeof(int32_t), 0);
-        log_error(logger, "Error: handshake inválido recibido del cliente");
-    }
-
-    close(fd_conexion);
+    procesar_handshake_servidor(fd_conexion);
 }
 
 int main(int argc, char *argv[])

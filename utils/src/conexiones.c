@@ -1,4 +1,5 @@
 #include "conexiones.h"
+#include <stdint.h>
 
 int iniciar_servidor(char *puerto)
 {
@@ -72,4 +73,70 @@ int crear_conexion(char *ip, char *puerto)
 void liberar_conexion(int socket_cliente)
 {
 	close(socket_cliente);
+}
+
+void realizar_handshake_cliente(int socket_fd)
+{
+	size_t bytes;
+	int32_t handshake = 1;
+	int32_t result;
+
+	bytes = send(socket_fd, &handshake, sizeof(int32_t), 0);
+	if (bytes <= 0)
+	{
+		log_error(logger, "Error al enviar handshake al servidor");
+		return;
+	}
+
+	bytes = recv(socket_fd, &result, sizeof(int32_t), MSG_WAITALL);
+	if (bytes <= 0)
+	{
+		log_error(logger, "Error al recibir respuesta de handshake del servidor (broken pipe)");
+		return;
+	}
+
+	if (result == 0)
+	{
+		log_info(logger, "Handshake exitoso con servidor");
+	}
+	else
+	{
+		log_error(logger, "Error en el handshake con servidor");
+	}
+}
+
+void procesar_handshake_servidor(int socket_fd)
+{
+	size_t bytes;
+	int32_t handshake;
+	int32_t resultOk = 0;
+	int32_t resultError = -1;
+
+	bytes = recv(socket_fd, &handshake, sizeof(int32_t), MSG_WAITALL);
+	if (bytes <= 0)
+	{
+		log_error(logger, "Error al recibir handshake del cliente");
+		close(socket_fd);
+		return;
+	}
+
+	if (handshake == 1)
+	{
+		bytes = send(socket_fd, &resultOk, sizeof(int32_t), 0);
+		if (bytes <= 0)
+		{
+			log_error(logger, "Error al enviar resultado OK del handshake");
+		}
+		else
+		{
+			log_info(logger, "Handshake exitoso con cliente");
+		}
+	}
+	else
+	{
+		bytes = send(socket_fd, &resultError, sizeof(int32_t), 0);
+		log_error(logger, "Error: handshake inválido recibido del cliente");
+	}
+
+	close(socket_fd);
 }

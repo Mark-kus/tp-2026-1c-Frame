@@ -26,15 +26,15 @@ int main(int argc, char *argv[])
     conexion_io = crear_conexion(ip, puerto);
     if (conexion_io == -1)
     {
-        log_error(logger, "## Falló la conexión con Kernel Scheduler"); // Consultar por el uso de perror para manejo de errores
+        log_error(logger, "## Falló la conexión con Kernel Scheduler");
     }
     else
     {
         log_info(logger, "## Conectado a Kernel Scheduler");
+        realizar_handshake_cliente(conexion_io);
+        liberar_conexion(conexion_io);
     }
 
-    // Handshake!
-    // Hacer un recv bloqueante
     // Liberar logger y config
     log_destroy(logger);
     config_destroy(configuracion_io);

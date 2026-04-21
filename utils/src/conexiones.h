@@ -19,5 +19,7 @@ int iniciar_servidor(char *);
 int esperar_cliente(int);
 int crear_conexion(char *ip, char *puerto);
 void liberar_conexion(int socket_cliente);
+void realizar_handshake_cliente(int socket_fd);
+void procesar_handshake_servidor(int socket_fd);
 
 #endif
