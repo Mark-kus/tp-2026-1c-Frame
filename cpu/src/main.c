@@ -13,19 +13,6 @@ char *get_required_property(t_config *config, t_log *logger, const char *key)
     return config_get_string_value(config, key);
 }
 
-void *conectar_sock_thread(void *fd_sock_ptr)
-{
-    int fd_sock = *(int *)fd_sock_ptr;
-
-    log_info(logger, "## Conectado a servidor");
-
-    realizar_handshake_cliente(fd_sock);
-
-    liberar_conexion(fd_sock);
-    free(fd_sock_ptr);
-    return NULL;
-}
-
 int main(int argc, char *argv[])
 {
     // Definir logger y validarlo
@@ -71,13 +58,13 @@ int main(int argc, char *argv[])
     fd_sock_stick = crear_conexion(ip_stick, puerto_stick);
 
     // Pasarle las funciones a los hilos y ejecutarlos
-    pthread_create(&thread_scheduler, NULL, conectar_sock_thread, &fd_sock_scheduler);
+    pthread_create(&thread_scheduler, NULL, conectar_sock, &fd_sock_scheduler);
     pthread_detach(thread_scheduler);
 
-    pthread_create(&thread_memory, NULL, conectar_sock_thread, &fd_sock_memory);
+    pthread_create(&thread_memory, NULL, conectar_sock, &fd_sock_memory);
     pthread_detach(thread_memory);
 
-    pthread_create(&thread_stick, NULL, conectar_sock_thread, &fd_sock_stick);
+    pthread_create(&thread_stick, NULL, conectar_sock, &fd_sock_stick);
     pthread_detach(thread_stick);
 
     while (1)

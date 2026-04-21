@@ -12,5 +12,6 @@
 #include <commons/log.h>
 #include <conexiones.h>
 #include <pthread.h>
+#include "conectar_sock.h"
 
 #endif

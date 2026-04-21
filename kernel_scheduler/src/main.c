@@ -3,19 +3,6 @@
 // Definir logger como variable global
 t_log *logger;
 
-void *conectar_sock_thread(void *fd_sock_ptr)
-{
-    int fd_sock = *(int *)fd_sock_ptr;
-
-    log_info(logger, "## Conectado a servidor");
-
-    realizar_handshake_cliente(fd_sock);
-
-    liberar_conexion(fd_sock);
-    free(fd_sock_ptr);
-    return NULL;
-}
-
 int main(int argc, char *argv[])
 {
     int conexion;
@@ -44,7 +31,7 @@ int main(int argc, char *argv[])
     int *fd_mem = malloc(sizeof(int));
     *fd_mem = conexion;
 
-    pthread_create(&hilo_memoria, NULL, conectar_sock_thread, (void *)fd_mem);
+    pthread_create(&hilo_memoria, NULL, conectar_sock, (void *)fd_mem);
     pthread_detach(hilo_memoria);
 
     // Iniciamos servidor
@@ -69,7 +56,7 @@ int main(int argc, char *argv[])
             pthread_create(
                 &hilo_aceptar,
                 NULL,
-                conectar_sock_thread,
+                conectar_sock,
                 (void *)socket_ptr);
 
             pthread_detach(hilo_aceptar);

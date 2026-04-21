@@ -3,14 +3,6 @@
 // Definir logger como variable global
 t_log *logger;
 
-void atender_cliente(void *fd_conexion_ptr)
-{
-    int fd_conexion = *((int *)fd_conexion_ptr);
-    free(fd_conexion_ptr);
-
-    procesar_handshake_servidor(fd_conexion);
-}
-
 int main(int argc, char *argv[])
 {
     char *puerto_escucha;
@@ -44,7 +36,7 @@ int main(int argc, char *argv[])
         *fd_conexion_ptr = accept(fd_escucha, NULL, NULL);
         pthread_create(&thread,
                        NULL,
-                       (void *)atender_cliente,
+                       (void *)atender_sock,
                        fd_conexion_ptr);
         pthread_detach(thread);
     }
