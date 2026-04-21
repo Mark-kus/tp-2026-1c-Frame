@@ -7,14 +7,14 @@
 #include <unistd.h>
 #include <netdb.h>
 #include <commons/log.h>
-#include<commons/config.h>
+#include <commons/config.h>
 #include <string.h>
 #include <assert.h>
 
 // Logger externo que debe estar definido en cada módulo
-extern t_log* logger;
+extern t_log *logger;
 
-t_config* iniciar_config(void);
+t_config *iniciar_config(void);
 int iniciar_servidor(char *);
 int esperar_cliente(int);
 int crear_conexion(char *ip, char *puerto);

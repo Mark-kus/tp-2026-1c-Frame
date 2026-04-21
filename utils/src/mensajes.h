@@ -15,14 +15,14 @@ typedef enum
 {
 	MENSAJE,
 	PAQUETE
-}op_code;
+} op_code;
 
 // Logger externo que debe estar definido en cada módulo
-extern t_log* logger; 
+extern t_log *logger;
 
-void* recibir_buffer(int*, int);
+void *recibir_buffer(int *, int);
 int recibir_operacion(int socket_cliente);
 void recibir_mensaje(int socket_cliente);
-t_list* recibir_paquete(int socket_cliente);
+t_list *recibir_paquete(int socket_cliente);
 
 #endif

@@ -13,6 +13,4 @@
 #include <conexiones.h>
 #include <pthread.h>
 
-
-
 #endif

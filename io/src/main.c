@@ -5,8 +5,6 @@ t_log *logger;
 
 int main(int argc, char *argv[])
 {
-    //char* config=argv[1];
-    //char* nombre_io=argv[2];
     logger = log_create("io.log", "IO", true, LOG_LEVEL_INFO);
 
     int conexion_io;

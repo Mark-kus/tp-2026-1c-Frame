@@ -36,10 +36,9 @@ int esperar_cliente(int socket_servidor)
 	return socket_cliente;
 }
 
-
-t_config* iniciar_config(void)
+t_config *iniciar_config(void)
 {
-	t_config* nuevo_config;
+	t_config *nuevo_config;
 
 	nuevo_config = config_create("cliente.config");
 
