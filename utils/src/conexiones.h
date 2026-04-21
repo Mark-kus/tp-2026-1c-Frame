@@ -21,6 +21,6 @@ int crear_conexion(char *ip, char *puerto);
 void liberar_conexion(int socket_cliente);
 void realizar_handshake_cliente(int socket_fd);
 void procesar_handshake_servidor(int socket_fd);
-char *config_get_required(t_config *config, const char *key);
+char *config_get_required(t_config *config, char *key);
 
 #endif

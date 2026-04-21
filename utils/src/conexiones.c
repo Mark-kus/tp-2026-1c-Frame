@@ -141,7 +141,7 @@ void procesar_handshake_servidor(int socket_fd)
 	close(socket_fd);
 }
 
-char *config_get_required(t_config *config, const char *key)
+char *config_get_required(t_config *config, char *key)
 {
 	if (!config_has_property(config, key))
 	{
