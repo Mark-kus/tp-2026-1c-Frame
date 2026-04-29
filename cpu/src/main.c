@@ -5,19 +5,32 @@ t_log *logger;
 
 int main(int argc, char *argv[])
 {
+    if (argc < 3)
+    {
+        fprintf(stderr, "Uso: %s <path_archivo_config> <id_cpu>\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+
+    char *path_config = argv[1];
+    char *id_cpu = argv[2];
+
+    // Definir config y validarlo
+    t_config *configuracion = config_create(path_config);
+    if (configuracion == NULL)
+    {
+        abort();
+    }
+
+    char *log_level = config_get_required(configuracion, "LOG_LEVEL");
+
     // Definir logger y validarlo
-    logger = log_create("cpu.log", "cpu", true, LOG_LEVEL_INFO);
+    logger = log_create("cpu.log", "cpu", true, log_level_from_string(log_level));
     if (logger == NULL)
     {
         abort();
     }
 
-    // Definir config y validarlo
-    t_config *configuracion = config_create("cpu.config");
-    if (configuracion == NULL)
-    {
-        abort();
-    }
+    log_info(logger, "## CPU %s iniciado", id_cpu);
 
     // Declarar variables para conectarse a Kernel Scheduler, Kernel Memory y Memory Stick(s)
     int
