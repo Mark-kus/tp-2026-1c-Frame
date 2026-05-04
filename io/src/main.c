@@ -5,23 +5,44 @@ t_log *logger;
 
 int main(int argc, char *argv[])
 {
-    logger = log_create("io.log", "IO", true, LOG_LEVEL_INFO);
+    if (argc < 3)
+    {
+        fprintf(stderr, "Uso: %s <path_archivo_config> <tipo_interfaz>\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+    // Chequear que el tipo de interfaz solo sea STDIN, STDOUT O SLEEP
+    if (strcmp(argv[2], "STDIN") != 0 && strcmp(argv[2], "STDOUT") != 0 && strcmp(argv[2], "SLEEP") != 0)
+    {
+        fprintf(stderr, "Error: El tipo de interfaz debe ser STDIN, STDOUT o SLEEP\n");
+        return EXIT_FAILURE;
+    }
 
-    int conexion_io;
-    char *puerto, *ip;
-    t_config *configuracion_io;
+    char *path_config = argv[1];
+    char *tipo_interfaz = argv[2];
 
-    configuracion_io = config_create("io.config");
-    if (configuracion_io == NULL)
+    // Definir config y validarlo
+    t_config *configuracion = config_create(path_config);
+    if (configuracion == NULL)
     {
         abort();
     }
 
-    ip = config_get_required(configuracion_io, "IP_KERNEL_SCHEDULER");
-    puerto = config_get_required(configuracion_io, "PORT_KERNEL_SCHEDULER");
+    char *log_level = config_get_required(configuracion, "LOG_LEVEL");
 
-    log_info(logger, "IP: %s", ip);
-    log_info(logger, "Puerto: %s", puerto);
+    // Definir logger y validarlo
+    logger = log_create("io.log", "IO", true, log_level_from_string(log_level));
+    if (logger == NULL)
+    {
+        abort();
+    }
+
+    log_info(logger, "## IO de tipo %s iniciado", tipo_interfaz);
+
+    int conexion_io;
+    char *puerto, *ip;
+
+    ip = config_get_required(configuracion, "IP_KERNEL_SCHEDULER");
+    puerto = config_get_required(configuracion, "PORT_KERNEL_SCHEDULER");
 
     conexion_io = crear_conexion(ip, puerto);
     if (conexion_io == -1)
@@ -30,15 +51,16 @@ int main(int argc, char *argv[])
     }
     else
     {
-        log_info(logger, "## Conectado a Kernel Scheduler");
         realizar_handshake_cliente(conexion_io);
+        log_info(logger, "## Conectado a Kernel Scheduler");
+        // Ya conectado, debe quedar esperando a recibir nuevas instrucciones del Kernel Scheduler
+
         liberar_conexion(conexion_io);
     }
 
     // Liberar logger y config
     log_destroy(logger);
-    config_destroy(configuracion_io);
-    // No hardcodear la IP en config sudo nano /etc/hosts -> 127.0.0.1 memoria. En .config poner IP=memoria
+    config_destroy(configuracion);
 
     return 0;
 }
