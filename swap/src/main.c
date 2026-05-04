@@ -35,33 +35,32 @@ int main(int argc, char *argv[])
 	log_info(logger, "Archivo de configuración leído correctamente");
 	log_info(logger, "IP: %s", ip_memory);
 	log_info(logger, "PORT_KERNEL_MEMORY: %s", puerto_memory);
-}
 
-int socket_kernel = crear_conexion(ip_memory, puerto_memory);
+	int socket_kernel = crear_conexion(ip_memory, puerto_memory);
 
-if (socket_kernel == -1)
-{
-	log_error(logger, "No se pudo conectar a Kernel Memory");
-	config_destroy(config);
-	log_destroy(logger);
-	return EXIT_FAILURE;
-}
-else
-{
-	log_info(logger, "## Conectado a Kernel Memory");
-	if (realizar_handshake_cliente(socket_kernel) == -1)
+	if (socket_kernel == -1)
 	{
-		close(socket_kernel);
+		log_error(logger, "No se pudo conectar a Kernel Memory");
 		config_destroy(config);
 		log_destroy(logger);
 		return EXIT_FAILURE;
 	}
-}
+	else
+	{
+		log_info(logger, "## Conectado a Kernel Memory");
+		if (realizar_handshake_cliente(socket_kernel) == -1)
+		{
+			close(socket_kernel);
+			config_destroy(config);
+			log_destroy(logger);
+			return EXIT_FAILURE;
+		}
+	}
 
-close(socket_kernel);
+	close(socket_kernel);
 
-config_destroy(config);
-log_destroy(logger);
+	config_destroy(config);
+	log_destroy(logger);
 
-return 0;
+	return 0;
 }
