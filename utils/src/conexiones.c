@@ -67,15 +67,6 @@ int esperar_cliente(int socket_servidor)
 	return socket_cliente;
 }
 
-t_config *iniciar_config(void)
-{
-	t_config *nuevo_config;
-
-	nuevo_config = config_create("cliente.config");
-
-	return nuevo_config;
-}
-
 int crear_conexion(char *ip, char *puerto)
 {
 	struct addrinfo hints;
@@ -118,12 +109,7 @@ int crear_conexion(char *ip, char *puerto)
 	return socket_cliente;
 }
 
-void liberar_conexion(int socket_cliente)
-{
-	close(socket_cliente);
-}
-
-void realizar_handshake_cliente(int socket_fd)
+int realizar_handshake_cliente(int socket_fd)
 {
 	size_t bytes;
 	int32_t handshake = 1;
@@ -133,24 +119,24 @@ void realizar_handshake_cliente(int socket_fd)
 	if (bytes <= 0)
 	{
 		log_error(logger, "Error al enviar handshake al servidor");
-		return;
+		return -1;
 	}
 
 	bytes = recv(socket_fd, &result, sizeof(int32_t), MSG_WAITALL);
 	if (bytes <= 0)
 	{
 		log_error(logger, "Error al recibir respuesta de handshake del servidor (broken pipe)");
-		return;
+		return -1;
 	}
 
 	if (result == 0)
 	{
 		log_info(logger, "Handshake exitoso con servidor");
+		return 0;
 	}
-	else
-	{
-		log_error(logger, "Error en el handshake con servidor");
-	}
+
+	log_error(logger, "Error en el handshake con servidor");
+	return -1;
 }
 
 int procesar_handshake_servidor(int socket_fd)
@@ -164,7 +150,6 @@ int procesar_handshake_servidor(int socket_fd)
 	if (bytes <= 0)
 	{
 		log_error(logger, "Error al recibir handshake del cliente");
-		close(socket_fd);
 		return -1;
 	}
 
@@ -174,7 +159,6 @@ int procesar_handshake_servidor(int socket_fd)
 		if (bytes <= 0)
 		{
 			log_error(logger, "Error al enviar resultado OK del handshake");
-			close(socket_fd);
 			return -1;
 		}
 		else
@@ -191,7 +175,6 @@ int procesar_handshake_servidor(int socket_fd)
 			log_error(logger, "Error al enviar resultado ERROR del handshake");
 		}
 		log_error(logger, "Error: handshake inválido recibido del cliente");
-		close(socket_fd);
 		return -1;
 	}
 

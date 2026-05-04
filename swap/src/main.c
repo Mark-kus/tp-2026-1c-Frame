@@ -12,6 +12,10 @@ int main(int argc, char *argv[])
 
 	// Leer el archivo de configuración del kernel memory
 	logger = log_create("swap.log", "SWAP", true, LOG_LEVEL_INFO);
+	if (logger == NULL)
+	{
+		return EXIT_FAILURE;
+	}
 
 	// Leer el archivo de configuración del kernel memory
 	t_config *config = config_create("swap.config");
@@ -37,15 +41,23 @@ int main(int argc, char *argv[])
 	if (socket_kernel == -1)
 	{
 		log_error(logger, "No se pudo conectar a Kernel Memory");
+		config_destroy(config);
+		log_destroy(logger);
 		return EXIT_FAILURE;
 	}
 	else
 	{
 		log_info(logger, "## Conectado a Kernel Memory");
-		realizar_handshake_cliente(socket_kernel);
+		if (realizar_handshake_cliente(socket_kernel) == -1)
+		{
+			close(socket_kernel);
+			config_destroy(config);
+			log_destroy(logger);
+			return EXIT_FAILURE;
+		}
 	}
 
-	liberar_conexion(socket_kernel);
+	close(socket_kernel);
 
 	config_destroy(config);
 	log_destroy(logger);

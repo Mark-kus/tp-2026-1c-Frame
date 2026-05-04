@@ -10,7 +10,7 @@ void *conectar_sock(void *fd_sock_ptr)
 
     realizar_handshake_cliente(fd_sock);
 
-    liberar_conexion(fd_sock);
+    close(fd_sock);
     free(fd_sock_ptr);
     return NULL;
 }

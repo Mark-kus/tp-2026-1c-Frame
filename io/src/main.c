@@ -20,21 +20,22 @@ int main(int argc, char *argv[])
     char *path_config = argv[1];
     char *tipo_interfaz = argv[2];
 
-    // Definir config y validarlo
-    t_config *configuracion = config_create(path_config);
-    if (configuracion == NULL)
-    {
-        abort();
-    }
-
-    char *log_level = config_get_required(configuracion, "LOG_LEVEL");
-
     // Definir logger y validarlo
     logger = log_create("io.log", "IO", true, log_level_from_string(log_level));
     if (logger == NULL)
     {
         abort();
     }
+
+    // Definir config y validarlo
+    t_config *configuracion = config_create(path_config);
+    if (configuracion == NULL)
+    {
+        abort();
+        log_destroy(logger);
+    }
+
+    char *log_level = config_get_required(configuracion, "LOG_LEVEL");
 
     log_info(logger, "## IO de tipo %s iniciado", tipo_interfaz);
 
@@ -48,14 +49,23 @@ int main(int argc, char *argv[])
     if (conexion_io == -1)
     {
         log_error(logger, "## Falló la conexión con Kernel Scheduler");
+        log_destroy(logger);
+        config_destroy(configuracion);
+        return EXIT_FAILURE;
     }
     else
     {
-        realizar_handshake_cliente(conexion_io);
+        if (realizar_handshake_cliente(conexion_io) == -1)
+        {
+            close(conexion_io);
+            log_destroy(logger);
+            config_destroy(configuracion);
+            return EXIT_FAILURE;
+        }
         log_info(logger, "## Conectado a Kernel Scheduler");
         // Ya conectado, debe quedar esperando a recibir nuevas instrucciones del Kernel Scheduler
 
-        liberar_conexion(conexion_io);
+        close(conexion_io);
     }
 
     // Liberar logger y config

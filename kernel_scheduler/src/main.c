@@ -11,7 +11,18 @@ int main(int argc, char *argv[])
     char *puerto_server;
 
     logger = log_create("scheduler.log", "SCHEDULER", true, LOG_LEVEL_TRACE);
+    if (logger == NULL)
+    {
+        return EXIT_FAILURE;
+    }
+
     t_config *config = config_create("scheduler.config");
+    if (config == NULL)
+    {
+        log_error(logger, "No se pudo cargar el archivo de configuración");
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
 
     // Leo los valores del config y los guardamos en nuestras vars
     ip = config_get_required(config, "IP_KERNEL_MEMORY");
@@ -25,17 +36,46 @@ int main(int argc, char *argv[])
 
     // 1. Conectar a memory
     conexion = crear_conexion(ip, puerto);
+    if (conexion == -1)
+    {
+        log_error(logger, "No se pudo conectar a Kernel Memory");
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
 
     // 2. Hacer handshake INMEDIATO
     pthread_t hilo_memoria;
     int *fd_mem = malloc(sizeof(int));
+    if (fd_mem == NULL)
+    {
+        close(conexion);
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
     *fd_mem = conexion;
 
-    pthread_create(&hilo_memoria, NULL, conectar_sock, (void *)fd_mem);
+    if (pthread_create(&hilo_memoria, NULL, conectar_sock, (void *)fd_mem) != 0)
+    {
+        free(fd_mem);
+        close(conexion);
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
     pthread_detach(hilo_memoria);
 
     // Iniciamos servidor
     int server_fd = iniciar_servidor(puerto_server);
+    if (server_fd == -1)
+    {
+        close(conexion);
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
 
     while (1)
     {
@@ -51,13 +91,24 @@ int main(int argc, char *argv[])
             pthread_t hilo_aceptar;
 
             int *socket_ptr = malloc(sizeof(int));
+            if (socket_ptr == NULL)
+            {
+                close(cliente_fd);
+                continue;
+            }
+
             *socket_ptr = cliente_fd;
 
-            pthread_create(
-                &hilo_aceptar,
-                NULL,
-                atender_sock,
-                (void *)socket_ptr);
+            if (pthread_create(
+                    &hilo_aceptar,
+                    NULL,
+                    atender_sock,
+                    (void *)socket_ptr) != 0)
+            {
+                free(socket_ptr);
+                close(cliente_fd);
+                continue;
+            }
 
             pthread_detach(hilo_aceptar);
         }
