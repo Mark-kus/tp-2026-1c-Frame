@@ -11,7 +11,13 @@ int main(int argc, char *argv[])
     }
 
     // Chequear que el tipo de interfaz solo sea STDIN, STDOUT O SLEEP
-    if (strcmp(argv[2], "STDIN") != 0 && strcmp(argv[2], "STDOUT") != 0 && strcmp(argv[2], "SLEEP") != 0){
+    // if (strcmp(argv[2], "STDIN") != 0 && strcmp(argv[2], "STDOUT") != 0 && strcmp(argv[2], "SLEEP") != 0){
+    //     fprintf(stderr, "Error: El tipo de interfaz debe ser STDIN, STDOUT o SLEEP\n");
+    //     return EXIT_FAILURE;
+    // }
+
+    // Chequear que el tipo de interfaz solo sea STDIN, STDOUT O SLEEP
+    if (argv[2] != OP_STDIN_REQUEST && argv[2] != OP_STDOUT_WRITE && argv[2] != OP_SLEEP){
         fprintf(stderr, "Error: El tipo de interfaz debe ser STDIN, STDOUT o SLEEP\n");
         return EXIT_FAILURE;
     }
@@ -33,14 +39,22 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    log_info(logger, "## IO de tipo %s iniciado", tipo_interfaz);
-
     int conexion_io = handshake_io();
 
     if(conexion_io != EXIT_FAILURE){
         switch (tipo_interfaz){
-        case 'STDIN':
+        case OP_STDIN_REQUEST:
             atender_stdin(conexion_io);
+            break;
+
+        case OP_STDOUT_WRITE:
+        //TODO: implementar atender_stdout
+            atender_stdout(conexion_io);
+            break;
+
+         case OP_SLEEP:
+        //TODO: implementar atender_sleep
+            atender_sleep(conexion_io);
             break;
         
         default:
