@@ -5,22 +5,32 @@ t_log *logger;
 
 int main(int argc, char *argv[])
 {
-    char *puerto_escucha;
-    logger = log_create("memory_stick.log", "STICK", true, LOG_LEVEL_INFO);
-    if (logger == NULL)
+    if (argc < 3)
     {
+        fprintf(stderr, "Uso: %s <path_archivo_config> <tamano>\n", argv[0]);
         return EXIT_FAILURE;
     }
 
-    t_config *config = config_create("memory_stick.config");
+    char *path_config = argv[1];
+    char *size_str = argv[2];
+
+    t_config *config = config_create(path_config);
     if (config == NULL)
     {
-        printf("No se pudo cargar el config\n");
-        log_destroy(logger);
+        fprintf(stderr, "No se pudo cargar el archivo de configuración: %s\n", path_config);
         return EXIT_FAILURE;
     }
 
-    puerto_escucha = config_get_required(config, "PORT_MEMORY_STICK");
+    char *log_level = config_get_required(config, "LOG_LEVEL");
+
+    logger = log_create("memory_stick.log", "STICK", true, log_level_from_string(log_level));
+    if (logger == NULL)
+    {
+        config_destroy(config);
+        return EXIT_FAILURE;
+    }
+
+    char *puerto_escucha = config_get_required(config, "PORT_MEMORY_STICK");
     int fd_escucha = iniciar_servidor(puerto_escucha);
     if (fd_escucha == -1)
     {

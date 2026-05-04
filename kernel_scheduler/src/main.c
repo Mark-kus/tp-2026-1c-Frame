@@ -5,37 +5,43 @@ t_log *logger;
 
 int main(int argc, char *argv[])
 {
-    int conexion;
-    char *ip;
-    char *puerto;
-    char *puerto_server;
-
-    logger = log_create("scheduler.log", "SCHEDULER", true, LOG_LEVEL_TRACE);
-    if (logger == NULL)
+    if (argc < 3)
     {
+        fprintf(stderr, "Uso: %s <path_archivo_config> <path_proceso_inicial>\n", argv[0]);
         return EXIT_FAILURE;
     }
 
-    t_config *config = config_create("scheduler.config");
+    char *path_config = argv[1];
+    char *path_proceso_inicial = argv[2];
+
+    t_config *config = config_create(path_config);
     if (config == NULL)
     {
-        log_error(logger, "No se pudo cargar el archivo de configuración");
-        log_destroy(logger);
+        fprintf(stderr, "No se pudo cargar el archivo de configuración: %s\n", path_config);
+        return EXIT_FAILURE;
+    }
+
+    char *log_level = config_get_required(config, "LOG_LEVEL");
+
+    logger = log_create("scheduler.log", "SCHEDULER", true, log_level_from_string(log_level));
+    if (logger == NULL)
+    {
+        config_destroy(config);
         return EXIT_FAILURE;
     }
 
     // Leo los valores del config y los guardamos en nuestras vars
-    ip = config_get_required(config, "IP_KERNEL_MEMORY");
-    puerto = config_get_required(config, "PORT_KERNEL_MEMORY");
-    puerto_server = config_get_required(config, "PORT_KERNEL_SCHEDULER");
+    char *ip_kernel_memory = config_get_required(config, "IP_KERNEL_MEMORY");
+    char *port_kernel_memory = config_get_required(config, "PORT_KERNEL_MEMORY");
+    char *port_kernel_scheduler = config_get_required(config, "PORT_KERNEL_SCHEDULER");
 
     // loggeamos para ver que haya leido correctamente
-    log_info(logger, "%s", ip);
-    log_info(logger, "%s", puerto);
-    log_info(logger, "Puerto escucha: %s", puerto_server);
+    log_info(logger, "%s", ip_kernel_memory);
+    log_info(logger, "%s", port_kernel_memory);
+    log_info(logger, "Puerto escucha: %s", port_kernel_scheduler);
 
     // 1. Conectar a memory
-    conexion = crear_conexion(ip, puerto);
+    int conexion = crear_conexion(ip_kernel_memory, port_kernel_memory);
     if (conexion == -1)
     {
         log_error(logger, "No se pudo conectar a Kernel Memory");
@@ -68,7 +74,7 @@ int main(int argc, char *argv[])
     pthread_detach(hilo_memoria);
 
     // Iniciamos servidor
-    int server_fd = iniciar_servidor(puerto_server);
+    int server_fd = iniciar_servidor(port_kernel_scheduler);
     if (server_fd == -1)
     {
         close(conexion);
