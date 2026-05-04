@@ -12,7 +12,7 @@ int main(int argc, char *argv[])
     }
 
     char *path_config = argv[1];
-    char *size_str = argv[2];
+    // char *size_str = argv[2];
 
     t_config *config = config_create(path_config);
     if (config == NULL)

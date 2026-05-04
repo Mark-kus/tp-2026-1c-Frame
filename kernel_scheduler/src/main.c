@@ -12,7 +12,7 @@ int main(int argc, char *argv[])
     }
 
     char *path_config = argv[1];
-    char *path_proceso_inicial = argv[2];
+    // char *path_proceso_inicial = argv[2];
 
     t_config *config = config_create(path_config);
     if (config == NULL)
