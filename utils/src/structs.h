@@ -1,0 +1,73 @@
+#ifndef STRUCTS_H_
+#define STRUCTS_H_
+
+#include <commons/collections/queue.h>
+#include <stdint.h>
+
+// ============================================================================
+// ENUMERACIONES
+// ============================================================================
+
+/**
+ * Estados posibles de un proceso
+ */
+typedef enum
+{
+    NUEVO,
+    LISTO,
+    EJECUTANDO,
+    BLOQUEADO,
+    SUSPENDIDO_LISTO,
+    SUSPENDIDO_BLOQUEADO,
+    TERMINADO
+} t_estado_proceso;
+
+// ============================================================================
+// STRUCTS
+// ============================================================================
+
+/**
+ * Estructura que representa los registros de la CPU
+ * Basada en la arquitectura x86/x64
+ */
+typedef struct
+{
+    uint8_t AX;   // Registro Numérico de propósito general (1 byte)
+    uint8_t BX;   // Registro Numérico de propósito general (1 byte)
+    uint8_t CX;   // Registro Numérico de propósito general (1 byte)
+    uint8_t DX;   // Registro Numérico de propósito general (1 byte)
+    uint32_t EAX; // Registro Numérico de propósito general (4 bytes)
+    uint32_t EBX; // Registro Numérico de propósito general (4 bytes)
+    uint32_t ECX; // Registro Numérico de propósito general (4 bytes)
+    uint32_t EDX; // Registro Numérico de propósito general (4 bytes)
+    uint32_t SI;  // Contiene la dirección lógica de memoria de origen (4 bytes)
+    uint32_t DI;  // Contiene la dirección lógica de memoria de destino (4 bytes)
+    uint32_t PC;  // Program Counter, indica la próxima instrucción a ejecutar (4 bytes)
+} t_registros;
+
+/**
+ * Estructura que representa un Process Control Block (PCB)
+ * Contiene toda la información de un proceso
+ */
+typedef struct
+{
+    uint32_t PID;                // Process ID (autoincremental, comienza en 0)
+    uint32_t prioridad_heredada; // Prioridad heredada del proceso
+    uint32_t prioridad_original; // Prioridad original del proceso
+    t_estado_proceso estado;     // Estado actual del proceso
+    t_registros registros;       // Registros de la CPU del proceso
+    char *path_instrucciones;    // Path del archivo de instrucciones
+} t_PCB;
+
+/**
+ * Estructura que representa un MUTEX
+ * Usado para sincronización entre procesos
+ */
+typedef struct
+{
+    char *nombre;                 // Nombre identificador del mutex
+    int estado;                   // Estado del mutex (1 = libre, 0 = ocupado)
+    t_queue *procesos_bloqueados; // Cola de procesos bloqueados esperando el mutex
+} t_mutex;
+
+#endif // STRUCTS_H_
