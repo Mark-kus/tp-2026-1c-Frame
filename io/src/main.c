@@ -1,71 +1,49 @@
 #include "main.h"
 
-// Definir logger como variable global
 t_log *logger;
+t_config *configuracion;
 
 int main(int argc, char *argv[])
 {
     if (argc < 3){
-        fprintf(stderr, "Uso: %s <path_archivo_config> <tipo_interfaz>\n", argv[0]);
+        fprintf(stderr, "Uso: %s <config> <tipo>\n", argv[0]);
         return EXIT_FAILURE;
     }
 
-    // Chequear que el tipo de interfaz solo sea STDIN, STDOUT O SLEEP
-    // if (strcmp(argv[2], "STDIN") != 0 && strcmp(argv[2], "STDOUT") != 0 && strcmp(argv[2], "SLEEP") != 0){
-    //     fprintf(stderr, "Error: El tipo de interfaz debe ser STDIN, STDOUT o SLEEP\n");
-    //     return EXIT_FAILURE;
-    // }
-
-    // Chequear que el tipo de interfaz solo sea STDIN, STDOUT O SLEEP
-    if (argv[2] != OP_STDIN_REQUEST && argv[2] != OP_STDOUT_WRITE && argv[2] != OP_SLEEP){
-        fprintf(stderr, "Error: El tipo de interfaz debe ser STDIN, STDOUT o SLEEP\n");
+    if (strcmp(argv[2], "STDIN") != 0 &&
+        strcmp(argv[2], "STDOUT") != 0 &&
+        strcmp(argv[2], "SLEEP") != 0){
+        fprintf(stderr, "Tipo inválido\n");
         return EXIT_FAILURE;
     }
 
     char *path_config = argv[1];
     char *tipo_interfaz = argv[2];
 
-    // Definir config y validarlo
-    t_config *configuracion = config_create(path_config);
-    if (configuracion == NULL){
-        abort();
-    }
+    configuracion = config_create(path_config);
+    if (!configuracion) abort();
 
     char *log_level = config_get_required(configuracion, "LOG_LEVEL");
 
-    // Definir logger y validarlo
     logger = log_create("io.log", "IO", true, log_level_from_string(log_level));
-    if (logger == NULL){
-        abort();
-    }
+    if (!logger) abort();
 
     int conexion_io = handshake_io();
 
-    if(conexion_io != EXIT_FAILURE){
-        switch (tipo_interfaz){
-        case OP_STDIN_REQUEST:
-            atender_stdin(conexion_io);
-            break;
-
-        case OP_STDOUT_WRITE:
-        //TODO: implementar atender_stdout
-            atender_stdout(conexion_io);
-            break;
-
-         case OP_SLEEP:
-        //TODO: implementar atender_sleep
-            atender_sleep(conexion_io);
-            break;
-        
-        default:
-            abort();
-            break;
+    if (conexion_io != EXIT_FAILURE){
+        if (strcmp(tipo_interfaz, "STDIN") == 0){
+            atender_stdin(&conexion_io);
+        } else  if (strcmp(tipo_interfaz, "STDOUT") == 0){
+            printf("Atendiendo STDOUT\n");
+            //atender_stdout(&conexion_io);
+        } else if (strcmp(tipo_interfaz, "SLEEP") == 0){
+            printf("Atendiendo SLEEP\n");
+            //atender_sleep(&conexion_io);
         }
     }
 
     close(conexion_io);
 
-    // Liberar logger y config
     log_destroy(logger);
     config_destroy(configuracion);
 

@@ -69,17 +69,17 @@ void *atender_stdin(void *arg) {
     int fd_conexion = *(int*)arg;
 
     //Recervo memoria para alojar la solicitud del Kernel Scheduler (PID y cantidad a leer)
-    stdin_response *req = malloc(sizeof(struct stdin_response));
+    stdin_response *req = malloc(sizeof(stdin_response));
     if (!req) {
-        logger_error(logger, "Error al allocar memoria para solicitud de IO");
+        log_error(logger, "Error al allocar memoria para solicitud de IO");
         return NULL;
     }
 
     //Recibo la solicitud del Kernel Scheduler con el PID y la cantidad de caracteres a leer
-    int bytes = recv(fd_conexion, req, sizeof(struct stdin_response), MSG_WAITALL);
+    int bytes = recv(fd_conexion, req, sizeof(stdin_response), MSG_WAITALL);
     if (bytes <= 0) {
         free(req);
-        logger_error(logger, "Error al recibir solicitud de IO del Kernel Scheduler");
+        log_error(logger, "Error al recibir solicitud de IO del Kernel Scheduler");
         return NULL;
     }
 
@@ -94,7 +94,7 @@ void *atender_stdin(void *arg) {
     char *input = malloc(1024);   
     if (!input) {
         perror("malloc");
-        logger_error(logger, "Error al allocar memoria para input de IO");
+        log_error(logger, "Error al allocar memoria para input de IO");
         return NULL;
     }
     

@@ -9,6 +9,5 @@
 #include <conexiones.h>
 #include <handshake_io.h>
 #include <stdin.h>
-#include <protocolo.h>
 
 #endif

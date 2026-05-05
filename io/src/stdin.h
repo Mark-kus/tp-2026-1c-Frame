@@ -1,11 +1,12 @@
 #ifndef STDIN_H_
 #define STDIN_H_
 
-#include "log.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <structs.h>
+#include <commons/log.h>
+#include <sys/socket.h>
 
 extern t_log *logger;
 
