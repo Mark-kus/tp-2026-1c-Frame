@@ -11,8 +11,6 @@ int handshake_io() {
     if (conexion_io == -1)
     {
         log_error(logger, "## Falló la conexión con Kernel Scheduler");
-        log_destroy(logger);
-        config_destroy(configuracion);
         return EXIT_FAILURE;
     }
     else
@@ -20,8 +18,6 @@ int handshake_io() {
         if (realizar_handshake_cliente(conexion_io) == -1)
         {
             close(conexion_io);
-            log_destroy(logger);
-            config_destroy(configuracion);
             return EXIT_FAILURE;
         }
         log_info(logger, "## Conectado a Kernel Scheduler");
