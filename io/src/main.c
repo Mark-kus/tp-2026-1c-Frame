@@ -31,15 +31,18 @@ int main(int argc, char *argv[])
     int conexion_io = handshake_io();
 
     if (conexion_io != EXIT_FAILURE){
-        if (strcmp(tipo_interfaz, "STDIN") == 0){
-            atender_stdin(&conexion_io);
-        } else  if (strcmp(tipo_interfaz, "STDOUT") == 0){
-            printf("Atendiendo STDOUT\n");
-            //atender_stdout(&conexion_io);
-        } else if (strcmp(tipo_interfaz, "SLEEP") == 0){
-            printf("Atendiendo SLEEP\n");
-            //atender_sleep(&conexion_io);
+        while (1) {
+            atender_solicitud(&conexion_io);
         }
+        // if (strcmp(tipo_interfaz, "STDIN") == 0){
+        //     atender_stdin(&conexion_io);
+        // } else  if (strcmp(tipo_interfaz, "STDOUT") == 0){
+        //     printf("Atendiendo STDOUT\n");
+        //     //atender_stdout(&conexion_io);
+        // } else if (strcmp(tipo_interfaz, "SLEEP") == 0){
+        //     printf("Atendiendo SLEEP\n");
+        //     //atender_sleep(&conexion_io);
+        // }
     }
 
     close(conexion_io);
