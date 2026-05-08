@@ -71,13 +71,7 @@ typedef struct
 } t_mutex;
 
 
-/**
- * Estructura basica de un buffer
- */
-typedef struct {
-    int size;
-    void* stream;
-} t_buffer;
+
 
 
 /**
@@ -98,6 +92,14 @@ typedef enum {
     OP_STDOUT_WRITE,
     OP_SLEEP,
 } op_code;
+
+/**
+ * Estructura basica de un buffer
+ */
+typedef struct {
+    uint32_t size; // Tamaño del payload
+    void* stream; // Payload
+} t_buffer;
 
 /**
  * Estructura basica de un paquete a enviar por socket

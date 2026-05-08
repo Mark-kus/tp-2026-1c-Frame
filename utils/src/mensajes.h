@@ -10,19 +10,16 @@
 #include <commons/collections/list.h>
 #include <string.h>
 #include <assert.h>
-
-typedef enum
-{
-	MENSAJE,
-	PAQUETE
-} op_code;
+#include <structs.h>
 
 // Logger externo que debe estar definido en cada módulo
 extern t_log *logger;
 
 void *recibir_buffer(int *, int);
 int recibir_operacion(int socket_cliente);
-void recibir_mensaje(int socket_cliente);
-t_list *recibir_paquete(int socket_cliente);
+int enviar_paquete(int socket, t_paquete* paquete);
+void eliminar_paquete(t_paquete* paquete);
+t_paquete* recibir_paquete_socket(int socket);
+
 
 #endif

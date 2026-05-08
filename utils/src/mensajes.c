@@ -1,42 +1,35 @@
 #include "mensajes.h"
 
-int recibir_operacion(int socket_cliente)
-{
+int recibir_operacion(int socket_cliente){
 	int cod_op;
 	if (recv(socket_cliente, &cod_op, sizeof(int), MSG_WAITALL) > 0)
 		return cod_op;
-	else
-	{
+	else{
 		close(socket_cliente);
 		return -1;
 	}
 }
 
-void *recibir_buffer(int *size, int socket_cliente)
-{
+void *recibir_buffer(int *size, int socket_cliente){
 	void *buffer;
 
-	if (recv(socket_cliente, size, sizeof(int), MSG_WAITALL) <= 0)
-	{
+	if (recv(socket_cliente, size, sizeof(int), MSG_WAITALL) <= 0){
 		log_error(logger, "Error al recibir el tamanio del buffer");
 		return NULL;
 	}
 
-	if (*size <= 0)
-	{
+	if (*size <= 0){
 		log_error(logger, "Tamanio de buffer invalido");
 		return NULL;
 	}
 
 	buffer = malloc(*size);
-	if (buffer == NULL)
-	{
+	if (buffer == NULL){
 		log_error(logger, "No se pudo reservar memoria para el buffer");
 		return NULL;
 	}
 
-	if (recv(socket_cliente, buffer, *size, MSG_WAITALL) <= 0)
-	{
+	if (recv(socket_cliente, buffer, *size, MSG_WAITALL) <= 0){
 		log_error(logger, "Error al recibir el contenido del buffer");
 		free(buffer);
 		return NULL;
@@ -45,46 +38,78 @@ void *recibir_buffer(int *size, int socket_cliente)
 	return buffer;
 }
 
-t_list *recibir_paquete(int socket_cliente)
-{
-	int size;
-	int desplazamiento = 0;
-	void *buffer;
-	t_list *valores = list_create();
-	int tamanio;
+t_paquete* recibir_paquete_socket(int socket){
+    t_paquete* paquete = malloc(sizeof(t_paquete));
+    paquete->buffer = malloc(sizeof(t_buffer));
 
-	buffer = recibir_buffer(&size, socket_cliente);
-	if (buffer == NULL)
-	{
-		return valores;
-	}
+    int cod_op = recibir_operacion(socket);
 
-	while (desplazamiento < size)
-	{
-		memcpy(&tamanio, (char *)buffer + desplazamiento, sizeof(int));
-		desplazamiento += sizeof(int);
-		char *valor = malloc(tamanio);
-		if (valor == NULL)
-		{
-			log_error(logger, "No se pudo reservar memoria para un valor del paquete");
-			break;
-		}
-		memcpy(valor, (char *)buffer + desplazamiento, tamanio);
-		desplazamiento += tamanio;
-		list_add(valores, valor);
-	}
-	free(buffer);
-	return valores;
+    if (cod_op == -1){
+        eliminar_paquete(paquete);
+        return NULL;
+    }
+
+    paquete->codigo_operacion = cod_op;
+    paquete->buffer->stream = recibir_buffer(&(paquete->buffer->size), socket);
+
+    if (paquete->buffer->stream == NULL){
+        eliminar_paquete(paquete);
+        return NULL;
+    }
+
+    return paquete;
 }
 
-void recibir_mensaje(int socket_cliente)
-{
-	int size;
-	char *buffer = recibir_buffer(&size, socket_cliente);
-	if (buffer == NULL)
-	{
-		return;
-	}
-	log_info(logger, "Me llego el mensaje %s", buffer);
-	free(buffer);
+/*
+* Enviar un paquete por socket
+* socket: descriptor del socket al que se enviará el paquete
+* paquete: direccion de memoria de laestructura t_paquete que contiene el código de operación y el buffer a enviar
+*/
+int enviar_paquete(int socket, t_paquete* paquete){
+    int bytes_totales = sizeof(op_code) + sizeof(int) + paquete->buffer->size;
+    void* a_enviar = malloc(bytes_totales);
+    int offset = 0;
+
+    memcpy((char*)a_enviar + offset, &(paquete->codigo_operacion), sizeof(op_code));
+    offset += sizeof(op_code);
+
+    memcpy((char*)a_enviar + offset, &(paquete->buffer->size), sizeof(int));
+    offset += sizeof(int);
+
+    memcpy((char*)a_enviar + offset, paquete->buffer->stream, paquete->buffer->size);
+
+    int enviados = 0;
+
+    while (enviados < bytes_totales) {
+        int r = send(socket, (char*)a_enviar + enviados, bytes_totales - enviados, 0);
+
+        if (r <= 0){
+            free(a_enviar);
+            return -1;
+        }
+
+        enviados += r;
+    }
+
+    free(a_enviar);
+
+    return enviados;
+}
+
+/*
+* Liberar la memoria de un paquete 
+* paquete: direccion de memoria de laestructura t_paquete que contiene el código de operación y el buffer a enviar
+*/
+void eliminar_paquete(t_paquete* paquete){
+    if (paquete == NULL)
+        return;
+
+    if (paquete->buffer != NULL){
+        if (paquete->buffer->stream != NULL)
+            free(paquete->buffer->stream);
+
+        free(paquete->buffer);
+    }
+
+    free(paquete);
 }
