@@ -7,5 +7,7 @@
 #include <commons/log.h>
 #include <commons/config.h>
 #include <conexiones.h>
+#include <handshake_io.h>
+#include <stdin.h>
 
 #endif

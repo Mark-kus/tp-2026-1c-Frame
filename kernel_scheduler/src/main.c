@@ -3,10 +3,8 @@
 // Definir logger como variable global
 t_log *logger;
 
-int main(int argc, char *argv[])
-{
-    if (argc < 3)
-    {
+int main(int argc, char *argv[]){
+    if (argc < 3){
         fprintf(stderr, "Uso: %s <path_archivo_config> <path_proceso_inicial>\n", argv[0]);
         return EXIT_FAILURE;
     }
@@ -15,8 +13,7 @@ int main(int argc, char *argv[])
     // char *path_proceso_inicial = argv[2];
 
     t_config *config = config_create(path_config);
-    if (config == NULL)
-    {
+    if (config == NULL){
         fprintf(stderr, "No se pudo cargar el archivo de configuración: %s\n", path_config);
         return EXIT_FAILURE;
     }
@@ -24,8 +21,7 @@ int main(int argc, char *argv[])
     char *log_level = config_get_required(config, "LOG_LEVEL");
 
     logger = log_create("scheduler.log", "SCHEDULER", true, log_level_from_string(log_level));
-    if (logger == NULL)
-    {
+    if (logger == NULL){
         config_destroy(config);
         return EXIT_FAILURE;
     }
@@ -42,8 +38,7 @@ int main(int argc, char *argv[])
 
     // 1. Conectar a memory
     int conexion = crear_conexion(ip_kernel_memory, port_kernel_memory);
-    if (conexion == -1)
-    {
+    if (conexion == -1){
         log_error(logger, "No se pudo conectar a Kernel Memory");
         config_destroy(config);
         log_destroy(logger);
@@ -53,8 +48,7 @@ int main(int argc, char *argv[])
     // 2. Hacer handshake INMEDIATO
     pthread_t hilo_memoria;
     int *fd_mem = malloc(sizeof(int));
-    if (fd_mem == NULL)
-    {
+    if (fd_mem == NULL){
         close(conexion);
         config_destroy(config);
         log_destroy(logger);
@@ -63,8 +57,7 @@ int main(int argc, char *argv[])
 
     *fd_mem = conexion;
 
-    if (pthread_create(&hilo_memoria, NULL, conectar_sock, (void *)fd_mem) != 0)
-    {
+    if (pthread_create(&hilo_memoria, NULL, conectar_sock, (void *)fd_mem) != 0){
         free(fd_mem);
         close(conexion);
         config_destroy(config);
@@ -75,42 +68,31 @@ int main(int argc, char *argv[])
 
     // Iniciamos servidor
     int server_fd = iniciar_servidor(port_kernel_scheduler);
-    if (server_fd == -1)
-    {
+    if (server_fd == -1){
         close(conexion);
         config_destroy(config);
         log_destroy(logger);
         return EXIT_FAILURE;
     }
 
-    while (1)
-    {
+    while (1){
         int cliente_fd = esperar_cliente(server_fd);
 
-        if (cliente_fd == -1)
-        {
+        if (cliente_fd == -1){
             log_error(logger, "Error al conectar");
         }
-        else
-        {
-
+        else {
             pthread_t hilo_aceptar;
 
             int *socket_ptr = malloc(sizeof(int));
-            if (socket_ptr == NULL)
-            {
+            if (socket_ptr == NULL){
                 close(cliente_fd);
                 continue;
             }
 
             *socket_ptr = cliente_fd;
 
-            if (pthread_create(
-                    &hilo_aceptar,
-                    NULL,
-                    atender_sock,
-                    (void *)socket_ptr) != 0)
-            {
+            if (pthread_create( &hilo_aceptar, NULL, solicitar_io, (void *)socket_ptr) != 0){
                 free(socket_ptr);
                 close(cliente_fd);
                 continue;

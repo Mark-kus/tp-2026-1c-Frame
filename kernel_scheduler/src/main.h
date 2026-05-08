@@ -14,5 +14,9 @@
 #include <pthread.h>
 #include "conectar_sock.h"
 #include "atender_sock.h"
+#include "structs.h"
+
+// Modulos
+#include <cliente_io.h>
 
 #endif
