@@ -14,5 +14,6 @@
 #include <pthread.h>
 #include "conectar_sock.h"
 #include <decode.h>
+#include <execute.h>
 
 #endif
