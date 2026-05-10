@@ -46,6 +46,12 @@ uint32_t *obtener_registro_32(char *nombre, t_PCB *pcb)
 
 void instruccion_set(t_instruccion_decodificada instruccion, t_PCB *pcb)
 {
+    log_info(logger,
+             "## PID: %d - Ejecutando: SET - %s %s",
+             pcb->PID,
+             instruccion.argumentos[0],
+             instruccion.argumentos[1]);
+
     char *nombre_registro;
     char *valor_string;
 
@@ -84,6 +90,12 @@ void instruccion_set(t_instruccion_decodificada instruccion, t_PCB *pcb)
 
 void instruccion_sum(t_instruccion_decodificada instruccion, t_PCB *pcb)
 {
+    log_info(logger,
+             "## PID: %d - Ejecutando: SUM - %s %s",
+             pcb->PID,
+             instruccion.argumentos[0],
+             instruccion.argumentos[1]);
+
     uint8_t *destino_8;
     uint8_t *origen_8;
 
@@ -121,6 +133,12 @@ void instruccion_sum(t_instruccion_decodificada instruccion, t_PCB *pcb)
 
 void instruccion_sub(t_instruccion_decodificada instruccion, t_PCB *pcb)
 {
+    log_info(logger,
+             "## PID: %d - Ejecutando: SUB - %s %s",
+             pcb->PID,
+             instruccion.argumentos[0],
+             instruccion.argumentos[1]);
+
     uint8_t *destino_8;
     uint8_t *origen_8;
 
@@ -150,8 +168,21 @@ void instruccion_sub(t_instruccion_decodificada instruccion, t_PCB *pcb)
     printf("Error en SUB\n");
 }
 
+void instruccion_noop(t_PCB *pcb)
+{
+    log_info(logger,
+             "## PID: %d - Ejecutando: NOOP",
+             pcb->PID);
+}
+
 void instruccion_jnz(t_instruccion_decodificada instruccion, t_PCB *pcb)
 {
+    log_info(logger,
+             "## PID: %d - Ejecutando: JNZ - %s %s",
+             pcb->PID,
+             instruccion.argumentos[0],
+             instruccion.argumentos[1]);
+
     uint8_t *registro_8;
     uint32_t *registro_32;
 
@@ -180,8 +211,4 @@ void instruccion_jnz(t_instruccion_decodificada instruccion, t_PCB *pcb)
     }
 
     printf("Error en JNZ\n");
-}
-
-void instruccion_noop()
-{
 }

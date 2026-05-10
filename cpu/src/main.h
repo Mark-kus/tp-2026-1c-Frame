@@ -16,4 +16,6 @@
 #include <decode.h>
 #include <execute.h>
 
+extern t_log *logger;
+
 #endif

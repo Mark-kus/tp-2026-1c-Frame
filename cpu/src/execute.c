@@ -20,7 +20,7 @@ void execute(t_instruccion_decodificada instruccion, t_PCB *pcb)
         break;
 
     case INST_NOOP:
-        instruccion_noop();
+        instruccion_noop(pcb);
         break;
 
     case INST_JNZ:
