@@ -14,5 +14,6 @@ typedef struct
 } t_instruccion_decodificada; // Esto lo hacemos para que execute no ande parseando strings, que le llegue limpia la instruccion.
 
 t_instruccion_decodificada decode(char *instruccion);
+void liberar_argumentos(char **argumentos, int cantidad);
 
 #endif
