@@ -26,7 +26,7 @@ void *atender_sleep(void *conexion)
         t_sleep *sleep_proceso = deserializar_paquete_sleep(paquete->buffer);
         interfaz_io_sleep(sleep_proceso, fd_conexion);
         free(sleep_proceso);
-        liberar_paquete(paquete);
+        eliminar_paquete(paquete);
     }
     return NULL;
 }
