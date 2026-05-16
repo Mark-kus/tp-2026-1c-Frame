@@ -26,5 +26,5 @@ void largo_plazo_ingresar_proceso(t_PCB *pcb)
 
     queue_push(cola_ready, pcb);
 
-    log_info(logger, "## (%d) Pasa a READY", pcb->PID);
+    log_info(logger, "## (%d) Pasa del estado NEW al estado READY", pcb->PID);
 }
