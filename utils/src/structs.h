@@ -3,6 +3,8 @@
 
 #include <commons/collections/queue.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
 // ============================================================================
 // ENUMERACIONES
@@ -59,6 +61,10 @@ typedef struct
     char *path_instrucciones;    // Path del archivo de instrucciones
 } t_PCB;
 
+// Helper: crear y destruir PCBs
+t_PCB *pcb_create(uint32_t pid, uint32_t prioridad_original, const char *path_instrucciones);
+void pcb_destroy(t_PCB *pcb);
+
 /**
  * Estructura que representa un MUTEX
  * Usado para sincronización entre procesos
@@ -70,21 +76,18 @@ typedef struct
     t_queue *procesos_bloqueados; // Cola de procesos bloqueados esperando el mutex
 } t_mutex;
 
-
-
-
-
 /**
  * Códigos de operación (mensajes entre módulos)
  */
-typedef enum {
+typedef enum
+{
     // CPU
 
-    //MEMORY
+    // MEMORY
 
-    //SCHEDULLER
+    // SCHEDULLER
 
-    //SWAP
+    // SWAP
 
     // IO
     OP_STDIN_REQUEST,
@@ -96,17 +99,19 @@ typedef enum {
 /**
  * Estructura basica de un buffer
  */
-typedef struct {
+typedef struct
+{
     uint32_t size; // Tamaño del payload
-    void* stream; // Payload
+    void *stream;  // Payload
 } t_buffer;
 
 /**
  * Estructura basica de un paquete a enviar por socket
  */
-typedef struct {
+typedef struct
+{
     op_code codigo_operacion;
-    t_buffer* buffer;
+    t_buffer *buffer;
 } t_paquete;
 
 #endif // STRUCTS_H_
