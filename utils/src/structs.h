@@ -61,9 +61,8 @@ typedef struct
     char *path_instrucciones;    // Path del archivo de instrucciones
 } t_PCB;
 
-// Helper: crear y destruir PCBs
-t_PCB *pcb_create(uint32_t pid, uint32_t prioridad_original, const char *path_instrucciones);
-void pcb_destroy(t_PCB *pcb);
+// Helper: convierte un estado a su nombre legible para logs
+const char *estado_to_string(t_estado_proceso estado);
 
 /**
  * Estructura que representa un MUTEX

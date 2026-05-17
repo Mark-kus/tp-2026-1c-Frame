@@ -86,19 +86,17 @@ int main(int argc, char *argv[])
     // Inicializar módulo de largo plazo y crear proceso inicial (PID 0)
     char *path_proceso_inicial = argv[2];
 
-    largo_plazo_init();
+    listado_procesos_init();
 
-    t_PCB *pcb0 = pcb_create(0, 0, path_proceso_inicial);
+    t_PCB *pcb0 = crear_proceso(0, 0, path_proceso_inicial);
     if (pcb0 == NULL)
     {
         log_error(logger, "No se pudo crear PCB0");
+        abort();
     }
     else
     {
-        log_info(logger, "## (%d) Se crea el proceso - Estado: NEW", pcb0->PID);
-
-        // Pasaje automático a READY
-        largo_plazo_ingresar_proceso(pcb0);
+        pasar_nuevo_a_listo(pcb0);
     }
 
     while (1)

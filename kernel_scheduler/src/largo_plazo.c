@@ -1,30 +1,60 @@
 #include "largo_plazo.h"
 #include "main.h"
 
-#include <commons/collections/queue.h>
-
-static t_queue *cola_ready = NULL;
-
-void largo_plazo_init(void)
+static t_PCB *pcb_create(uint32_t pid, uint32_t prioridad_original, const char *path_instrucciones)
 {
-    if (cola_ready == NULL)
-    {
-        cola_ready = queue_create();
-    }
+    t_PCB *pcb = malloc(sizeof(t_PCB));
+    if (pcb == NULL)
+        return NULL;
+
+    pcb->PID = pid;
+    pcb->prioridad_original = prioridad_original;
+    pcb->prioridad_heredada = prioridad_original;
+    pcb->estado = NUEVO;
+    memset(&pcb->registros, 0, sizeof(t_registros));
+    if (path_instrucciones != NULL)
+        pcb->path_instrucciones = strdup(path_instrucciones);
+    else
+        pcb->path_instrucciones = NULL;
+
+    return pcb;
 }
 
-void largo_plazo_ingresar_proceso(t_PCB *pcb)
+static void pcb_destroy(t_PCB *pcb)
 {
     if (pcb == NULL)
         return;
 
-    // Según el enunciado, el pase de NEW a READY es automático al inicio
-    pcb->estado = LISTO;
+    if (pcb->path_instrucciones)
+        free(pcb->path_instrucciones);
 
-    if (cola_ready == NULL)
-        largo_plazo_init();
+    free(pcb);
+}
 
-    queue_push(cola_ready, pcb);
+t_PCB *crear_proceso(uint32_t pid, uint32_t prioridad_original, const char *path_instrucciones)
+{
+    t_PCB *pcb = pcb_create(pid, prioridad_original, path_instrucciones);
+    if (pcb == NULL)
+        return NULL;
 
-    log_info(logger, "## (%d) Pasa del estado NEW al estado READY", pcb->PID);
+    if (agregar_proceso_a_estado(NUEVO, pcb) != 0)
+    {
+        log_error(logger, "No se pudo registrar el proceso %d en NEW", pcb->PID);
+        pcb_destroy(pcb);
+        return NULL;
+    }
+
+    log_info(logger, "## (%d) Se crea el proceso - Estado: NEW", pcb->PID);
+    return pcb;
+}
+
+void pasar_nuevo_a_listo(t_PCB *pcb)
+{
+    if (pcb == NULL)
+        return;
+
+    if (cambiar_estado(pcb, LISTO) != 0)
+    {
+        log_error(logger, "No se pudo pasar el proceso %d de NEW a READY", pcb->PID);
+    }
 }
