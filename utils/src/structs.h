@@ -70,21 +70,24 @@ typedef struct
     t_queue *procesos_bloqueados; // Cola de procesos bloqueados esperando el mutex
 } t_mutex;
 
-
-
-
-
 /**
  * Códigos de operación (mensajes entre módulos)
  */
-typedef enum {
+typedef enum
+{
+    // GENERAL
+    OP_OK,
+
     // CPU
 
-    //MEMORY
+    // MEMORY
+    OP_MEMORY_READ,
+    OP_MEMORY_WRITE,
+    OP_MEMORY_CREATE_SEGMENT,
 
-    //SCHEDULLER
+    // SCHEDULLER
 
-    //SWAP
+    // SWAP
 
     // IO
     OP_STDIN_REQUEST,
@@ -96,17 +99,19 @@ typedef enum {
 /**
  * Estructura basica de un buffer
  */
-typedef struct {
+typedef struct
+{
     uint32_t size; // Tamaño del payload
-    void* stream; // Payload
+    void *stream;  // Payload
 } t_buffer;
 
 /**
  * Estructura basica de un paquete a enviar por socket
  */
-typedef struct {
+typedef struct
+{
     op_code codigo_operacion;
-    t_buffer* buffer;
+    t_buffer *buffer;
 } t_paquete;
 
 #endif // STRUCTS_H_
