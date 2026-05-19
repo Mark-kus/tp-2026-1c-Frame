@@ -85,6 +85,37 @@ static char *leer_archivo_completo(const char *path_completo)
     return contenido;
 }
 
+static t_list *cargar_lineas_instrucciones(const char *contenido)
+{
+    t_list *instrucciones = list_create();
+    if (instrucciones == NULL)
+    {
+        return NULL;
+    }
+
+    char **lineas = string_split((char *)contenido, "\n");
+    if (lineas == NULL)
+    {
+        return instrucciones;
+    }
+
+    for (int i = 0; lineas[i] != NULL; i++)
+    {
+        char *linea = lineas[i];
+        size_t longitud = strlen(linea);
+
+        if (longitud > 0 && linea[longitud - 1] == '\r')
+        {
+            linea[longitud - 1] = '\0';
+        }
+
+        list_add(instrucciones, string_duplicate(linea));
+    }
+
+    string_array_destroy(lineas);
+    return instrucciones;
+}
+
 void gestor_instrucciones_init(const char *basepath)
 {
     pthread_mutex_lock(&mutex_instrucciones);
@@ -97,7 +128,7 @@ void gestor_instrucciones_init(const char *basepath)
 
     if (instrucciones_por_pid != NULL)
     {
-        t_list *listas = dictionary_values(instrucciones_por_pid);
+        t_list *listas = dictionary_elements(instrucciones_por_pid);
         for (int i = 0; i < list_size(listas); i++)
         {
             t_list *lista = list_get(listas, i);
@@ -212,7 +243,7 @@ void gestor_instrucciones_destroy(void)
 
     if (instrucciones_por_pid != NULL)
     {
-        t_list *listas = dictionary_values(instrucciones_por_pid);
+        t_list *listas = dictionary_elements(instrucciones_por_pid);
         for (int i = 0; i < list_size(listas); i++)
         {
             t_list *lista = list_get(listas, i);
