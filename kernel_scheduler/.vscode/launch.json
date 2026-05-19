@@ -8,7 +8,7 @@
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
       "args": [
         "${workspaceFolderBasename}.config",
-        "init_process"
+        "p0.txt"
       ],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
