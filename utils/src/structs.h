@@ -80,9 +80,15 @@ typedef struct
  */
 typedef enum
 {
+    // GENERAL
+    OP_OK,
+
     // CPU
 
     // MEMORY
+    OP_MEMORY_READ,
+    OP_MEMORY_WRITE,
+    OP_MEMORY_CREATE_SEGMENT,
 
     // SCHEDULLER
 
