@@ -1,4 +1,5 @@
 #include "main.h"
+#include "gestor_instrucciones.h"
 
 // Definir logger como variable global
 t_log *logger;
@@ -21,6 +22,7 @@ int main(int argc, char *argv[])
     }
 
     char *log_level = config_get_required(config, "LOG_LEVEL");
+    char *scripts_basepath = config_get_required(config, "SCRIPTS_BASEPATH");
 
     logger = log_create("kernel_memory.log", "MEMORIA", true, log_level_from_string(log_level));
     if (logger == NULL)
@@ -29,11 +31,18 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
+    gestor_instrucciones_init(scripts_basepath);
+    log_info(logger, "Scripts basepath configurado: %s", scripts_basepath);
+
     char *puerto_escucha = config_get_required(config, "PORT_KERNEL_MEMORY");
     int fd_escucha = iniciar_servidor(puerto_escucha);
     if (fd_escucha == -1)
     {
         log_error(logger, "Error al iniciar servidor");
+        gestor_instrucciones_destroy();
+        config_destroy(config);
+        log_destroy(logger);
+        logger = NULL;
         return EXIT_FAILURE;
     }
     else
@@ -69,10 +78,11 @@ int main(int argc, char *argv[])
         pthread_detach(thread);
     }
 
-    // Nunca llega acá, pero por prolijidad:
     close(fd_escucha);
+    gestor_instrucciones_destroy();
     config_destroy(config);
     log_destroy(logger);
+    logger = NULL;
 
     return EXIT_SUCCESS;
 }
