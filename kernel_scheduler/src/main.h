@@ -19,4 +19,7 @@
 // Modulos
 #include <cliente_io.h>
 
+// Logger global (definido en main.c)
+extern t_log *logger;
+
 #endif

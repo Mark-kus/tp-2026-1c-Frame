@@ -3,6 +3,8 @@
 
 #include <commons/collections/queue.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
 // ============================================================================
 // ENUMERACIONES
@@ -58,6 +60,9 @@ typedef struct
     t_registros registros;       // Registros de la CPU del proceso
     char *path_instrucciones;    // Path del archivo de instrucciones
 } t_PCB;
+
+// Helper: convierte un estado a su nombre legible para logs
+const char *estado_to_string(t_estado_proceso estado);
 
 /**
  * Estructura que representa un MUTEX
