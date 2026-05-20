@@ -84,6 +84,7 @@ typedef enum
     OP_OK,
 
     // CPU
+    OP_PSEUDOCODE_READ,
 
     // MEMORY
     OP_MEMORY_READ,
