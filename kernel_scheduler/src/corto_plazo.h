@@ -1,8 +1,8 @@
 #ifndef CORTE__PLAZO_H_
 #define CORTE__PLAZO_H_
 
-#include "estado_proceso.h"
-#include "main.h"
+#include <commons/string.h>
+#include <commons/config.h>
 
 /* =========================
 STRUCTS
@@ -56,19 +56,33 @@ typedef struct {
         config_tabla_CMN cmn;
     } configuracion_algoritmo;
 
-    t_queue *cola_de_procesos;
+    t_list *cola_de_procesos;
 
-} planificador;
+} t_planificador;
 
 /* =========================
 FUNCIONES
 ========================= */
+// Funciones auxiliares
 int planificador_de_string_a_enum(const char *codigo);
 char* planificador_de_enum_a_string(int codigo);
-void inicializar_planificador(t_algoritmo_planificacion algoritmo);
-void ejecutar_fifo(t_PCB *pcb);
 
+// Inicializar y destruir planificador
+t_planificador inicializar_planificador(t_config *config);
+t_planificador inicializar_fifo(t_config *config);
+t_planificador inicializar_rr(t_config *config);
+t_planificador inicializar_cmn(t_config *config);
+void destruir_planificador(t_planificador* planificador);
 
-extern t_list *cola_de_listos;
+// contexto de ejecucion de procesos
+void solicitar_contexto_proceso(t_PCB *pcb);
+void enviar_contexto_proceso(t_PCB *pcb);
+void liberar_contexto_proceso(t_PCB *pcb);
+void desalojar_proceso(t_PCB *pcb, t_planificador *planificador);
+
+//Ejecucion de planificadores
+void ejecutar_fifo();
+void ejecutar_rr();
+void ejecutar_cmn();
 
 #endif
