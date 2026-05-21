@@ -1,6 +1,6 @@
 #include "main.h"
+#include "fetch.h"
 
-// Definir logger como variable global
 t_log *logger;
 
 int main(int argc, char *argv[])
@@ -14,95 +14,86 @@ int main(int argc, char *argv[])
     char *path_config = argv[1];
     char *id_cpu = argv[2];
 
-    // Definir config y validarlo
     t_config *configuracion = config_create(path_config);
     if (configuracion == NULL)
-    {
         abort();
-    }
 
     char *log_level = config_get_required(configuracion, "LOG_LEVEL");
 
-    // Definir logger y validarlo
-    logger = log_create("cpu.log", "cpu", true, log_level_from_string(log_level));
+    char nombre_log[64];
+    snprintf(nombre_log, sizeof(nombre_log), "cpu_%s.log", id_cpu);
+    logger = log_create(nombre_log, "cpu", true, log_level_from_string(log_level));
     if (logger == NULL)
-    {
         abort();
-    }
 
-    log_info(logger, "## CPU %s iniciado", id_cpu);
+    log_info(logger, "## CPU %s iniciada", id_cpu);
 
-    // Declarar variables para conectarse a Kernel Scheduler, Kernel Memory y Memory Stick(s)
-    int
-        fd_sock_scheduler,
-        fd_sock_memory,
-        fd_sock_stick;
-    char
-        *puerto_scheduler,
-        *puerto_memory,
-        *puerto_stick,
-        *ip_scheduler,
-        *ip_memory,
-        *ip_stick;
+    char *ip_scheduler   = config_get_required(configuracion, "IP_KERNEL_SCHEDULER");
+    char *ip_memory      = config_get_required(configuracion, "IP_KERNEL_MEMORY");
+    char *ip_stick       = config_get_required(configuracion, "IP_MEMORY_STICK");
+    char *puerto_scheduler = config_get_required(configuracion, "PORT_KERNEL_SCHEDULER");
+    char *puerto_memory    = config_get_required(configuracion, "PORT_KERNEL_MEMORY");
+    char *puerto_stick     = config_get_required(configuracion, "PORT_MEMORY_STICK");
 
-    // Validar y obtener puertos e ips desde el config
-    ip_scheduler = config_get_required(configuracion, "IP_KERNEL_SCHEDULER");
-    ip_memory = config_get_required(configuracion, "IP_KERNEL_MEMORY");
-    ip_stick = config_get_required(configuracion, "IP_MEMORY_STICK");
-    puerto_scheduler = config_get_required(configuracion, "PORT_KERNEL_SCHEDULER");
-    puerto_memory = config_get_required(configuracion, "PORT_KERNEL_MEMORY");
-    puerto_stick = config_get_required(configuracion, "PORT_MEMORY_STICK");
-
-    // Intenta conectarse a las dependencias
-    fd_sock_scheduler = crear_conexion(ip_scheduler, puerto_scheduler);
-    if (fd_sock_scheduler == -1)
-    {
+    int fd_scheduler = crear_conexion(ip_scheduler, puerto_scheduler);
+    if (fd_scheduler == -1) {
         log_error(logger, "## Error: No se pudo conectar a Kernel Scheduler");
         abort();
     }
 
-    fd_sock_memory = crear_conexion(ip_memory, puerto_memory);
-    if (fd_sock_memory == -1)
-    {
+    int fd_memory = crear_conexion(ip_memory, puerto_memory);
+    if (fd_memory == -1) {
         log_error(logger, "## Error: No se pudo conectar a Kernel Memory");
         abort();
     }
 
-    fd_sock_stick = crear_conexion(ip_stick, puerto_stick);
-    if (fd_sock_stick == -1)
-    {
+    int fd_stick = crear_conexion(ip_stick, puerto_stick);
+    if (fd_stick == -1) {
         log_error(logger, "## Error: No se pudo conectar a Memory Stick");
         abort();
     }
 
-    int *fd_sock_scheduler_ptr = malloc(sizeof(int));
-    int *fd_sock_memory_ptr = malloc(sizeof(int));
-    int *fd_sock_stick_ptr = malloc(sizeof(int));
+    // Handshakes — las conexiones quedan abiertas para el ciclo de instrucción
+    realizar_handshake_cliente(fd_scheduler);
+    realizar_handshake_cliente(fd_memory);
+    realizar_handshake_cliente(fd_stick);
 
-    if (fd_sock_scheduler_ptr == NULL || fd_sock_memory_ptr == NULL || fd_sock_stick_ptr == NULL)
-    {
-        abort();
-    }
+    // Ciclo principal: recibir proceso del scheduler y ejecutarlo
+    while (1) {
+        // TODO: recibir PCB del Kernel Scheduler (a implementar junto con el módulo scheduler)
+        // t_PCB pcb = recibir_pcb_del_scheduler(fd_scheduler);
+        t_PCB pcb = {0}; // placeholder hasta tener el protocolo scheduler-CPU
 
-    *fd_sock_scheduler_ptr = fd_sock_scheduler;
-    *fd_sock_memory_ptr = fd_sock_memory;
-    *fd_sock_stick_ptr = fd_sock_stick;
+        uint32_t pc_antes;
+        do {
+            // FETCH: solicitar instrucción al Kernel Memory
+            char *instruccion_str = fetch(fd_memory, pcb.PID, pcb.registros.PC);
+            if (instruccion_str == NULL) {
+                log_error(logger, "## PID: %u - Error en FETCH, abortando ciclo", pcb.PID);
+                break;
+            }
 
-    // Definir hilos y args para conectarse a cada socket
-    pthread_t thread_scheduler, thread_memory, thread_stick;
+            // DECODE: parsear el string de instrucción
+            t_instruccion_decodificada instruccion = decode(instruccion_str);
+            free(instruccion_str);
 
-    // Pasarle las funciones a los hilos y ejecutarlos
-    pthread_create(&thread_scheduler, NULL, conectar_sock, fd_sock_scheduler_ptr);
-    pthread_detach(thread_scheduler);
+            // EXECUTE: ejecutar la instrucción
+            pc_antes = pcb.registros.PC;
+            execute(instruccion, &pcb);
+            liberar_argumentos(instruccion.argumentos, instruccion.cantidad_argumentos);
 
-    pthread_create(&thread_memory, NULL, conectar_sock, fd_sock_memory_ptr);
-    pthread_detach(thread_memory);
+            // Incrementar PC solo si EXECUTE no lo modificó (ej. JNZ)
+            if (pcb.registros.PC == pc_antes)
+                pcb.registros.PC++;
 
-    pthread_create(&thread_stick, NULL, conectar_sock, fd_sock_stick_ptr);
-    pthread_detach(thread_stick);
+            // TODO: CHECK INTERRUPT — verificar si el scheduler envió una interrupción
+            // motivo = check_interrupt(fd_scheduler, &pcb);
 
-    while (1)
-    {
+        } while (1); // la condición de salida la definirá check_interrupt
+
+        // TODO: guardar contexto en Kernel Memory y devolver proceso al scheduler
+        // guardar_contexto(fd_memory, &pcb);
+        // devolver_proceso_al_scheduler(fd_scheduler, &pcb, motivo);
     }
 
     return EXIT_SUCCESS;
