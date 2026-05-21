@@ -83,7 +83,18 @@ typedef enum
     // GENERAL
     OP_OK,
 
-    // CPU
+    // CPU <-> SCHEDULER
+    OP_DESPACHAR_PROCESO,       // Scheduler -> CPU: envía PID a ejecutar
+    OP_FIN_QUANTUM,             // CPU -> Scheduler: devuelve contexto por fin de quantum
+    OP_SYSCALL,                 // CPU -> Scheduler: devuelve contexto por syscall
+    OP_PROCESO_FINALIZADO,      // CPU -> Scheduler: proceso terminó (EXIT)
+    OP_INTERRUPCION,            // Scheduler -> CPU: interrumpir proceso actual
+
+    // CPU <-> KERNEL MEMORY
+    OP_SOLICITAR_CONTEXTO,      // CPU -> KM: pide contexto de ejecución por PID
+    OP_GUARDAR_CONTEXTO,        // CPU -> KM: guarda contexto actualizado
+    OP_FETCH_INSTRUCCION,       // CPU -> KM: pide instrucción [PID, PC]
+    OP_RESPUESTA_INSTRUCCION,   // KM -> CPU: responde con string de instrucción
     OP_PSEUDOCODE_READ,
 
     // MEMORY

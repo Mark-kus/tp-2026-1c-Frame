@@ -15,7 +15,7 @@
 // Logger externo que debe estar definido en cada módulo
 extern t_log *logger;
 
-void *recibir_buffer(int *, int);
+void *recibir_buffer(uint32_t *, int);
 int recibir_operacion(int socket_cliente);
 int enviar_paquete(int socket, t_paquete* paquete);
 void eliminar_paquete(t_paquete* paquete);

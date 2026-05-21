@@ -10,15 +10,15 @@ int recibir_operacion(int socket_cliente){
 	}
 }
 
-void *recibir_buffer(int *size, int socket_cliente){
+void *recibir_buffer(uint32_t *size, int socket_cliente){
 	void *buffer;
 
-	if (recv(socket_cliente, size, sizeof(int), MSG_WAITALL) <= 0){
+	if (recv(socket_cliente, size, sizeof(uint32_t), MSG_WAITALL) <= 0){
 		log_error(logger, "Error al recibir el tamanio del buffer");
 		return NULL;
 	}
 
-	if (*size <= 0){
+	if (*size == 0){
 		log_error(logger, "Tamanio de buffer invalido");
 		return NULL;
 	}

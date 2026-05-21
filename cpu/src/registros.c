@@ -67,10 +67,7 @@ void instruccion_set(t_instruccion_decodificada instruccion, t_PCB *pcb)
     {
         *registro_8 = (uint8_t)atoi(valor_string);
 
-        printf("SET %s = %u\n",
-               nombre_registro,
-               *registro_8);
-
+        log_debug(logger, "## PID: %d - SET %s = %u", pcb->PID, nombre_registro, *registro_8);
         return;
     }
 
@@ -80,9 +77,7 @@ void instruccion_set(t_instruccion_decodificada instruccion, t_PCB *pcb)
     {
         *registro_32 = (uint32_t)atoi(valor_string);
 
-        printf("SET %s = %u\n",
-               nombre_registro,
-               *registro_32);
+        log_debug(logger, "## PID: %d - SET %s = %u", pcb->PID, nombre_registro, *registro_32);
 
         return;
     }
@@ -110,9 +105,6 @@ void instruccion_sum(t_instruccion_decodificada instruccion, t_PCB *pcb)
     if (destino_8 != NULL && origen_8 != NULL)
     {
         *destino_8 = *destino_8 + *origen_8;
-
-        printf("SUM 8 bits realizado\n");
-
         return;
     }
 
@@ -122,13 +114,10 @@ void instruccion_sum(t_instruccion_decodificada instruccion, t_PCB *pcb)
     if (destino_32 != NULL && origen_32 != NULL)
     {
         *destino_32 = *destino_32 + *origen_32;
-
-        printf("SUM 32 bits realizado\n");
-
         return;
     }
 
-    printf("Error en SUM\n");
+    log_debug(logger, "## PID: %d - SUM: registro no reconocido", pcb->PID);
 }
 
 void instruccion_sub(t_instruccion_decodificada instruccion, t_PCB *pcb)
@@ -151,7 +140,6 @@ void instruccion_sub(t_instruccion_decodificada instruccion, t_PCB *pcb)
     if (destino_8 != NULL && origen_8 != NULL)
     {
         *destino_8 = *destino_8 - *origen_8;
-
         return;
     }
 
@@ -161,11 +149,10 @@ void instruccion_sub(t_instruccion_decodificada instruccion, t_PCB *pcb)
     if (destino_32 != NULL && origen_32 != NULL)
     {
         *destino_32 = *destino_32 - *origen_32;
-
         return;
     }
 
-    printf("Error en SUB\n");
+    log_debug(logger, "## PID: %d - SUB: registro no reconocido", pcb->PID);
 }
 
 void instruccion_noop(t_PCB *pcb)
@@ -210,5 +197,5 @@ void instruccion_jnz(t_instruccion_decodificada instruccion, t_PCB *pcb)
         return;
     }
 
-    printf("Error en JNZ\n");
+    log_debug(logger, "## PID: %d - JNZ: registro no reconocido", pcb->PID);
 }
