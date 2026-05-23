@@ -110,6 +110,7 @@ typedef enum
     OP_STDIN_REQUEST,
     OP_STDIN_RESPONSE,
     OP_STDOUT_WRITE,
+    OP_STDOUT_END,
     OP_SLEEP,
 } op_code;
 
