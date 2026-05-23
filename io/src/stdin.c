@@ -72,6 +72,7 @@ void atender_stdin(int fd_conexion, t_paquete *solicitud_kernel_scheduler) {
 
 void *atender_solicitud(void *arg){
     int fd_conexion = *(int*)arg;
+    free(arg);
 
     t_paquete* solicitud_kernel_scheduler = recibir_paquete_socket(fd_conexion);
 

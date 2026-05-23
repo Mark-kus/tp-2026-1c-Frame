@@ -5,30 +5,24 @@
 
 
 t_sleep *deserializar_paquete_sleep(t_buffer *buffer);
-void *serializar_mensaje(uint32_t pid);
+void *serializar_mensaje_sleep(uint32_t pid);
 
 
-void *atender_sleep(void *conexion)
+void atender_sleep(int conexion, t_paquete* paquete)
 {
-    int fd_conexion = *(int *)conexion; // Casteo a int* y desreferencio. Uso void* para poder usar esto en threads
-    free(conexion);
-
-    while (1)
-    {
-        t_paquete *paquete = recibir_paquete_socket(fd_conexion);
-
+    
         if (paquete == NULL)
         {
             log_error(logger, "Kernel desconectado o error en recv");
-            break;
+            return;
         }
 
         t_sleep *sleep_proceso = deserializar_paquete_sleep(paquete->buffer);
-        interfaz_io_sleep(sleep_proceso, fd_conexion);
+        interfaz_io_sleep(sleep_proceso, conexion);
         free(sleep_proceso);
-        eliminar_paquete(paquete);
-    }
-    return NULL;
+        //eliminar_paquete(paquete); //este free ya lo hace el dispatch REVISAR
+    
+    
 }
 
 void interfaz_io_sleep(t_sleep *sleep, int socket)
@@ -45,7 +39,7 @@ void interfaz_io_sleep(t_sleep *sleep, int socket)
 
 void avisar_fin_io(int socket, uint32_t pid)
 {
-    void *stream_ptr = serializar_mensaje(pid);
+    void *stream_ptr = serializar_mensaje_sleep(pid);
 
     t_buffer *buffer_ptr = malloc(sizeof(t_buffer));
     buffer_ptr->size=sizeof(uint32_t);
@@ -74,7 +68,7 @@ t_sleep *deserializar_paquete_sleep(t_buffer *buffer)
 }// Propia de cada io
 
 
-void *serializar_mensaje(uint32_t pid)
+void *serializar_mensaje_sleep(uint32_t pid)
 {
     void *stream = malloc(sizeof(uint32_t));
     memcpy(stream, &pid, sizeof(uint32_t));
