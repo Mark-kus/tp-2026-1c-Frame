@@ -71,7 +71,16 @@ typedef struct {
 
 } t_planificador;
 
-// buffer de mensajes ------------------------------------------------------
+// Estructura para contextos de cada CPU ------------------------------------------------------
+typedef struct {
+    int fd;
+    bool libre;
+
+    pthread_mutex_t mutex;
+
+    t_PCB* ejecutando;
+
+} t_cpu_context;
 
 /* =========================
 FUNCIONES
@@ -94,6 +103,19 @@ void desalojar_proceso(t_PCB *pcb);
 void ejecutar_fifo(int fd_conexion_cpu);
 void ejecutar_rr(int fd_conexion_cpu);
 void ejecutar_cmn(int fd_conexion_cpu);
+
+//Funciones de comunicación con CPU
+void enviar_proceso_a_ejecutar(int fd_conexion_cpu, t_PCB *pcb);
+void enviar_interupcion_a_proceso(int fd_conexion_cpu, t_PCB *pcb);
+void* esperar_quantum(void* arg);
+void loop_esperar_respuesta_cpu(int fd_conexion_cpu, t_PCB *pcb);
+
+// Funciones para implementación con múltiples CPUs
+t_cpu_context* buscar_cpu_libre();
+void liberar_cpu(t_cpu_context* cpu);
+void* loop_escuchar_cpu(void* arg);
+void* loop_planificador(void* arg);
+void* loop_esperar_respuesta_cpu_multicpu(void* arg);
 
 extern t_log* logger;
 extern t_planificador* planificador; // el planificador sera una variable global en main.c para que pueda ser accedida por las funciones de ejecución y desalojo

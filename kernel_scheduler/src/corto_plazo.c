@@ -308,10 +308,15 @@ void ejecutar_rr(int fd_conexion_cpu)
     pthread_detach(hilo_espera_quantum, NULL);
 }
 
+void ejecutar_cmn(int fd_conexion_cpu)
+{
+    // Implementación del algoritmo CMN
+}
+
 // FUNCION LISTENER DE MAIN PARA RESPUESTAS DE CPU --> la idea es que esta función se ejecute en un hilo aparte
 // cada vez que se envíe un proceso a ejecutar a la CPU, y que espere la respuesta de que el proceso se está 
 // ejecutando o que terminó de ejecutarse, para así poder cambiar el estado del proceso en consecuencia
-void esperar_respuesta_cpu(int fd_conexion_cpu, t_PCB *pcb)
+void loop_esperar_respuesta_cpu(int fd_conexion_cpu, t_PCB *pcb)
 {
     while(1){
             t_paquete* paquete_respuesta = recibir_paquete_socket(fd_conexion_cpu);
@@ -330,7 +335,8 @@ void esperar_respuesta_cpu(int fd_conexion_cpu, t_PCB *pcb)
 
             uint32_t pid_respuesta = *(uint32_t*)paquete_respuesta->buffer->stream;
 
-            if(pid_respuesta != pcb->PID){
+            if(pid_respuesta != pcb->PID)
+            {
                 log_error(logger,"Error: PID de respuesta no coincide con el PID del proceso a ejecutar");
                 eliminar_paquete(paquete_respuesta);   
                 return ;
@@ -358,8 +364,131 @@ void esperar_respuesta_cpu(int fd_conexion_cpu, t_PCB *pcb)
     }
 }
 
-void ejecutar_cmn(int fd_conexion_cpu)
+
+// FUNCIONES PARA IMPLENTACION CON MULTIPLES CPUS
+t_cpu_context listado_cpus = {0};
+// Función para buscar una CPU libre en el listado de CPUs, y marcarla como ocupada para reservarla
+t_cpu_context* buscar_cpu_libre()
 {
-    // Implementación del algoritmo CMN
+    for (int i = 0; i < list_size(listado_cpus); i++)
+    {
+        t_cpu_context* cpu = list_get(listado_cpus, i);
+
+        pthread_mutex_lock(&cpu->mutex); // Bloquear la CPU para verificar si está libre
+
+        if (cpu->libre)
+        {
+            cpu->libre = false; // reservar CPU
+
+            pthread_mutex_unlock(&cpu->mutex);
+
+            return cpu;
+        }
+
+        pthread_mutex_unlock(&cpu->mutex);
+    }
+
+    return NULL;
 }
 
+// Función para liberar una CPU después de que un proceso terminó de ejecutarse o fue desalojado
+void liberar_cpu(t_cpu_context* cpu)
+{
+    pthread_mutex_lock(&cpu->mutex);
+
+    cpu->libre = true;
+    cpu->ejecutando = NULL;
+
+    pthread_mutex_unlock(&cpu->mutex);
+}
+
+// Función para escuchar respuestas de la CPU en un hilo aparte, para poder cambiar el estado del proceso en consecuencia
+void* loop_escuchar_cpu(void* arg)
+{
+    t_cpu_context* cpu=arg;
+
+    while(1)
+    {
+        t_paquete* p = recibir_paquete_socket(cpu->fd);
+
+        if(!p){
+            eliminar_paquete(p);
+            continue;
+        }
+
+        if(p->buffer->size != sizeof(uint32_t)){
+            eliminar_paquete(p);
+            continue;
+        }
+
+        uint32_t pid_respuesta = *(uint32_t*)paquete_respuesta->buffer->stream;
+        if(pid_respuesta != cpu->pcb->PID){
+            log_error(logger,"Error: PID de respuesta no coincide con el PID del proceso a ejecutar");
+            eliminar_paquete(p);   
+            continue;
+        }
+
+        switch (p->codigo_operacion)
+            {
+            case CPU_RUNING:
+                cambiar_estado(cpu->pcb, EJECUTANDO);
+                break;
+
+            case CPU_FINISH:
+                cambiar_estado(cpu->pcb, TERMINADO);
+                liberar_cpu(cpu);
+                break;
+
+            case CHECK_INTERRUPT:
+                cambiar_estado(cpu->pcb, LISTO);
+                liberar_cpu(cpu);
+                break;
+            }
+
+        eliminar_paquete(p);
+    }
+}
+
+void* loop_planificador(void* arg)
+{
+    while(1)
+    {
+        t_cpu_context* cpu = buscar_cpu_libre();
+
+        if(cpu==NULL)
+            continue;
+
+        t_list* lista_listos = obtener_lista_por_estado(LISTO);
+        t_PCB* pcb = list_remove(lista_listos, 0);
+
+        if(pcb==NULL)
+            continue;
+
+        cpu->ejecutando=pcb;
+        cpu->libre=false;
+
+        enviar_proceso_a_ejecutar(
+            cpu->fd,
+            pcb
+        );
+
+        if(planificador->algoritmo_actual==RR)
+        {
+            //Creo un hilo que espera el quantum para enviar una interrupción al proceso si este no terminó de ejecutarse
+            t_interruption* interruption = malloc(sizeof(t_interruption));
+
+            interruption->quantum = planificador->configuracion_algoritmo.rr.quantum;
+            interruption->fd_conexion_cpu = cpu->fd;
+            interruption->proceso_ejecutando = pcb;
+
+            pthread_t hilo_espera_quantum;
+            pthread_create(&hilo_espera_quantum, NULL, esperar_quantum, interruption);
+            pthread_detach(hilo_espera_quantum, NULL);
+        }
+    }
+}
+
+//TODO: implementar función para levantar hilos de escucha de CPU y planificador, y para agregar CPUs al listado de CPUs
+// void levantar_cpus() {
+
+// }
