@@ -1,5 +1,5 @@
-#ifndef CORTE__PLAZO_H_
-#define CORTE__PLAZO_H_
+#ifndef CORTO_PLAZO_H_
+#define CORTO_PLAZO_H_
 
 #include <commons/string.h>
 #include <commons/config.h>
@@ -77,23 +77,23 @@ typedef struct {
 FUNCIONES
 ========================= */
 // Funciones auxiliares
-int planificador_de_string_a_enum(const char *codigo);
-char* planificador_de_enum_a_string(int codigo);
+t_algoritmo_planificacion planificador_de_string_a_enum(const char *codigo);
+char* planificador_de_enum_a_string(t_algoritmo_planificacion codigo);
+
 
 // Inicializar y destruir planificador
 t_planificador inicializar_planificador(t_config *config);
 t_planificador inicializar_fifo(t_config *config);
 t_planificador inicializar_rr(t_config *config);
 t_planificador inicializar_cmn(t_config *config);
-void destruir_planificador(t_planificador* planificador);
 
 // contexto de ejecucion de procesos
 void desalojar_proceso(t_PCB *pcb);
 
 //Ejecucion de planificadores
-void ejecutar_fifo();
-void ejecutar_rr();
-void ejecutar_cmn();
+void ejecutar_fifo(int fd_conexion_cpu);
+void ejecutar_rr(int fd_conexion_cpu);
+void ejecutar_cmn(int fd_conexion_cpu);
 
 extern t_log* logger;
 extern t_planificador* planificador; // el planificador sera una variable global en main.c para que pueda ser accedida por las funciones de ejecución y desalojo

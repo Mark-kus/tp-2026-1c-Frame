@@ -1,6 +1,6 @@
 #include "corto_plazo.h"
 
-int planificador_de_string_a_enum(const char *codigo)
+t_algoritmo_planificacion planificador_de_string_a_enum(const char *codigo)
 {
     if (strcmp(codigo, "FIFO") == 0)
         return FIFO;
@@ -12,7 +12,7 @@ int planificador_de_string_a_enum(const char *codigo)
         return -1; // Código no reconocido
 }
 
-char* planificador_de_enum_a_string(int codigo)
+char* planificador_de_enum_a_string(t_algoritmo_planificacion codigo)
 {
     switch (codigo)
     {
@@ -41,8 +41,8 @@ static int cantidad_elementos(char **array)
 t_planificador inicializar_fifo(t_config *config)
 {
     t_planificador planificador;
-    planificador.algoritmo_actual = FIFO;
-    memset(&planificador.configuracion_algoritmo.fifo, 0, sizeof(config_cola_FIFO));
+    planificador->algoritmo_actual = FIFO;
+    memset(&planificador->configuracion_algoritmo.fifo, 0, sizeof(config_cola_FIFO));
 
     return planificador;
 }
@@ -52,8 +52,8 @@ t_planificador inicializar_rr(t_config *config)
     int quantum = config_get_int_value(config, "RR_QUANTUM");
     
     t_planificador planificador;
-    planificador.algoritmo_actual = RR;
-    planificador.configuracion_algoritmo.rr.quantum = quantum;
+    planificador->algoritmo_actual = RR;
+    planificador->configuracion_algoritmo.rr.quantum = quantum;
 
     return planificador;
 }
@@ -70,12 +70,12 @@ t_planificador inicializar_cmn(t_config *config)
 
     int cantidad_colas = cantidad_elementos(queues_algorithms);
 
-    planificador.algoritmo_actual = CMN;
+    planificador->algoritmo_actual = CMN;
 
     //Vieja implementacion pero hay que adaptarla a lo que tenemos ahora, por eso la dejo comentada
     // t_list* lista_listos = obtener_lista_por_estado(LISTO);
 
-    // config_tabla_CMN *tabla = &planificador.configuracion_algoritmo.cmn;
+    // config_tabla_CMN *tabla = &planificador->configuracion_algoritmo.cmn;
     // tabla->cantidad_niveles_prioridad = cantidad_colas;
     // tabla->desalojo_habilitado = queue_preemption;
     // tabla->colas = malloc(sizeof(config_cola_CMN)* cantidad_colas);
@@ -122,10 +122,10 @@ t_planificador inicializar_planificador(t_config *config)
 
 /*
 * Envia un proceso a ejecutar a la CPU y espera la respuesta de que el proceso se está ejecutando
-* fd_conexion: descriptor del socket de conexión con la CPU
+* fd_conexion_cpu: descriptor del socket de conexión con la CPU
 * pcb: dirección de memoria del PCB del proceso a ejecutar
 */
-void enviar_proceso_a_ejecutar(int* fd_conexion, t_PCB *pcb)
+void enviar_proceso_a_ejecutar(int fd_conexion_cpu, t_PCB *pcb)
 {
     t_paquete* proceso_a_ejecutar = crear_paquete(EXECUTE_PROCESS);
 
@@ -140,15 +140,15 @@ void enviar_proceso_a_ejecutar(int* fd_conexion, t_PCB *pcb)
         return;
     }
 
-    memcpy(proceso_a_ejecutar->buffer->stream, &pcb->pid ,sizeof(uint32_t));
+    memcpy(proceso_a_ejecutar->buffer->stream, &pcb->PID ,sizeof(uint32_t));
 
-    if (enviar_paquete(*fd_conexion, proceso_a_ejecutar) == -1){
+    if (enviar_paquete(fd_conexion_cpu, proceso_a_ejecutar) == -1){
         log_error(logger,"Error enviando PID");
     }
 
     eliminar_paquete(proceso_a_ejecutar);
 
-    t_paquete* paquete_respuesta = recibir_paquete_socket(*fd_conexion); 
+    t_paquete* paquete_respuesta = recibir_paquete_socket(fd_conexion_cpu); 
 
     if(paquete_respuesta == NULL){
         log_error(logger,"Error recibiendo respuesta de ejecución");
@@ -161,22 +161,21 @@ void enviar_proceso_a_ejecutar(int* fd_conexion, t_PCB *pcb)
         return;
     }
 
-    int pid_respuesta = malloc(paquete_respuesta->buffer->size);
-    memcpy(paquete_respuesta->buffer->stream, &pid_respuesta, sizeof(uint32_t));
+    uint32_t pid_respuesta;
+    memcpy(&pid_respuesta, paquete_respuesta->buffer->stream, sizeof(uint32_t));
 
     if(pid_respuesta != pcb->PID){
         log_error(logger,"Error: PID de respuesta no coincide con el PID del proceso a ejecutar");
     }
 
     eliminar_paquete(paquete_respuesta);
-
     cambiar_estado(pcb, EJECUTANDO);
 }
 
 void desalojar_proceso(t_PCB *pcb)
 {
     // Implementación del desalojo de un proceso, que puede ser por fin de quantum o por prioridad
-    switch (t_planificador->algoritmo_actual)
+    switch (planificador->algoritmo_actual)
     {
     case CMN:
         //TODO: IMPLEMENTAR DESALOJO PARA CMN
@@ -203,14 +202,14 @@ void ejecutar_fifo(int fd_conexion_cpu)
         log_info(logger, "No hay procesos en estado LISTO para ejecutar");
         return;
     }
-    t_PCB *pcb_a_enviar = list_slice_and_remove(lista_listos, 0, 1)[0];
+    t_PCB* pcb_a_enviar = list_remove(lista_listos, 0);
     if (pcb_a_enviar != NULL)
     {
-        enviar_proceso_a_ejecutar(&fd_conexion_cpu, pcb_a_enviar);
+        enviar_proceso_a_ejecutar(fd_conexion_cpu, pcb_a_enviar);
     }
 }
 
-void enviar_interupcion_a_proceso(int fd_conexion, t_PCB *pcb)
+void enviar_interupcion_a_proceso(int fd_conexion_cpu, t_PCB *pcb)
 {
     t_paquete* paquete = crear_paquete(CHECK_INTERRUPT);
 
@@ -228,7 +227,7 @@ void enviar_interupcion_a_proceso(int fd_conexion, t_PCB *pcb)
     int32_t pid_solicitud = pcb->PID;
     memcpy(paquete->buffer->stream, &pid_solicitud , sizeof(uint32_t));
 
-    if (enviar_paquete(fd_conexion, paquete) == -1){
+    if (enviar_paquete(fd_conexion_cpu, paquete) == -1){
         log_error(logger,"Error enviando PID");
         eliminar_paquete(paquete);
         return;
@@ -237,7 +236,7 @@ void enviar_interupcion_a_proceso(int fd_conexion, t_PCB *pcb)
     eliminar_paquete(paquete);
 
     // Esperar respuesta de interrupción del proceso del CPU
-    t_paquete* paquete_respuesta = recibir_paquete_socket(*fd_conexion);
+    t_paquete* paquete_respuesta = recibir_paquete_socket(fd_conexion_cpu);
     
     if(paquete_respuesta == NULL || paquete_respuesta->codigo_operacion != CHECK_INTERRUPT_RESPONSE){
         log_error(logger,"Error recibiendo respuesta de interrupcion");
@@ -266,7 +265,7 @@ void enviar_interupcion_a_proceso(int fd_conexion, t_PCB *pcb)
 
 void* esperar_quantum(void* arg)
 {
-    t_interruption* interrupcion_config = arg;
+    t_interruption* interruption_config = arg;
 
     usleep(interruption_config->quantum * 1000); // Convertir quantum de milisegundos a microsegundos
 
@@ -274,10 +273,11 @@ void* esperar_quantum(void* arg)
     {
         enviar_interupcion_a_proceso(
             interruption_config->fd_conexion_cpu, 
-            interrupcion_config->proceso_ejecutando
+            interruption_config->proceso_ejecutando
         );
     }
 
+    free(interruption_config);
     return NULL;
 }
 
@@ -293,21 +293,24 @@ void ejecutar_rr(int fd_conexion_cpu)
 
     t_PCB *pcb_a_enviar = list_slice_and_remove(lista_listos, 0, 1)[0];
      if (pcb_a_enviar != NULL){
-        enviar_proceso_a_ejecutar(&fd_conexion_cpu, pcb_a_enviar);
+        enviar_proceso_a_ejecutar(fd_conexion_cpu, pcb_a_enviar);
     }
 
     //Creo un hilo que espera el quantum para enviar una interrupción al proceso si este no terminó de ejecutarse
-    t_interruption interruption;
-    interruption.quantum = planificador.configuracion_algoritmo.rr.quantum;
-    interruption.fd_conexion_cpu = fd_conexion_cpu;
-    interruption.proceso_ejecutando = pcb_a_enviar;
-    pthread_mutex_init(&interruption.mutex, NULL);
+    t_interruption* interruption = malloc(sizeof(t_interruption));
+
+    interruption->quantum = planificador->configuracion_algoritmo.rr.quantum;
+    interruption->fd_conexion_cpu = fd_conexion_cpu;
+    interruption->proceso_ejecutando = pcb_a_enviar;
 
     pthread_t hilo_espera_quantum;
-    pthread_create(&hilo_espera_quantum, NULL, esperar_quantum, &interruption);
-    pthread_join(hilo_espera_quantum, NULL);
+    pthread_create(&hilo_espera_quantum, NULL, esperar_quantum, interruption);
+    pthread_detach(hilo_espera_quantum, NULL);
 }
 
+// FUNCION LISTENER DE MAIN PARA RESPUESTAS DE CPU --> la idea es que esta función se ejecute en un hilo aparte
+// cada vez que se envíe un proceso a ejecutar a la CPU, y que espere la respuesta de que el proceso se está 
+// ejecutando o que terminó de ejecutarse, para así poder cambiar el estado del proceso en consecuencia
 void esperar_respuesta_cpu(int fd_conexion_cpu, t_PCB *pcb)
 {
     while(1){
@@ -355,32 +358,8 @@ void esperar_respuesta_cpu(int fd_conexion_cpu, t_PCB *pcb)
     }
 }
 
-
 void ejecutar_cmn(int fd_conexion_cpu)
 {
     // Implementación del algoritmo CMN
 }
-
-/*
-
-ENVIAR PROCESO FIFO
-1 enviar pid al cpu el primer proceso de la cola
-2 el cpu responde el pid
-3 cambio el estado del proceso a ejecutando
-4 el cpu me dice que el proceso termino de ejecutarse
-5 repetir paso 1
-
-ENVIAR PROCESO RR
-1 enviar pid al cpu el primer proceso de la cola
-2 el cpu responde el pid
-3 cambio el estado del proceso a ejecutando
-4 creo un hilo que espere una respuesta de que el proceso termino
-5 creo un hilo que espera el quantum del proceso que llame a una interrupcion luego de un sleep del quantum
-
-6 si el proceso termino antes de que se cumpla el quantum eliminar hilo de espera de quantum
-7 si el proceso no termino antes de que se cumpla el quantum enviar interrupcion al proceso y eliminar hilo de espera de quantum
-
-8 repetir paso 1
-
-*/
 
