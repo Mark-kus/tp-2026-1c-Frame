@@ -6,6 +6,9 @@
 #include "estado_procesos.h"
 #include "structs.h"
 
+// Inicializa la configuración del módulo de mediano plazo
+void mediano_plazo_init(t_config *config);
+
 // Registrar que un proceso pasó a estado BLOCK (BLOQUEADO)
 void bloquear_proceso(t_PCB *pcb);
 
