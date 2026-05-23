@@ -38,19 +38,47 @@ void *recibir_buffer(uint32_t *size, int socket_cliente){
 	return buffer;
 }
 
-t_paquete* recibir_paquete_socket(int socket){
+/*
+* Crear la estructura de un paquete vacio
+* op_code: codigo de operación que se asignará al paquete para diferenciarlo de otros tipos de mensajes
+* retorna: un puntero a la estructura del paquete creada, o NULL si hubo un error al crearla
+*/
+t_paquete* crear_paquete(op_code codigo_operacion)
+{
     t_paquete* paquete = malloc(sizeof(t_paquete));
+
+    if (paquete == NULL)
+        return NULL;
+
     paquete->buffer = malloc(sizeof(t_buffer));
 
-    int cod_op = recibir_operacion(socket);
-
-    if (cod_op == -1){
-        eliminar_paquete(paquete);
+    if (paquete->buffer == NULL){
+        free(paquete);
         return NULL;
     }
 
-    paquete->codigo_operacion = cod_op;
-    paquete->buffer->stream = recibir_buffer(&(paquete->buffer->size), socket);
+    paquete->codigo_operacion = codigo_operacion;
+
+    paquete->buffer->size = 0;
+    paquete->buffer->stream = NULL;
+
+    return paquete;
+}
+
+t_paquete* recibir_paquete_socket(int socket)
+{
+    int cod_op = recibir_operacion(socket);
+
+    if (cod_op == -1)
+        return NULL;
+
+    t_paquete* paquete = crear_paquete(cod_op);
+
+    if (paquete == NULL)
+        return NULL;
+
+    // ACLARACION: le pasamos la direccion del size del buffer para que recibir_buffer pueda asignarle el valor correcto, y luego le asignamos el stream al paquete
+    paquete->buffer->stream = recibir_buffer(&(paquete->buffer->size),socket);
 
     if (paquete->buffer->stream == NULL){
         eliminar_paquete(paquete);
@@ -59,6 +87,29 @@ t_paquete* recibir_paquete_socket(int socket){
 
     return paquete;
 }
+
+// NO BORRAR, ESTOY PROBANDO SI FUNCIONA LA OTRA  FUNCION DE recibir_paquete_socket
+// t_paquete* recibir_paquete_socket(int socket){
+//     t_paquete* paquete = malloc(sizeof(t_paquete));
+//     paquete->buffer = malloc(sizeof(t_buffer));
+
+//     int cod_op = recibir_operacion(socket);
+
+//     if (cod_op == -1){
+//         eliminar_paquete(paquete);
+//         return NULL;
+//     }
+
+//     paquete->codigo_operacion = cod_op;
+//     paquete->buffer->stream = recibir_buffer(&(paquete->buffer->size), socket);
+
+//     if (paquete->buffer->stream == NULL){
+//         eliminar_paquete(paquete);
+//         return NULL;
+//     }
+
+//     return paquete;
+// }
 
 /*
 * Enviar un paquete por socket

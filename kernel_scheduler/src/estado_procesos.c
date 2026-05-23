@@ -78,6 +78,14 @@ int quitar_proceso_de_estado_por_pid(t_estado_proceso estado, uint32_t pid)
     return -1;
 }
 
+/*
+* Cambia el estado de un proceso, quitándolo de la lista del estado anterior, agregándolo a la lista del nuevo estado y modificando el campo estado del PCB.
+* Si no se pudo quitar el proceso de la lista del estado anterior, no se hace ningún cambio. Si no se pudo agregar el proceso a la lista del nuevo estado,
+* se vuelve a agregar el proceso a la lista del estado anterior.
+* @param pcb: puntero al proceso cuyo estado se quiere cambiar
+* @param nuevo_estado: enum del estado al que se quiere cambiar el proceso
+* @return 0 si se pudo cambiar el estado, -1 si hubo un error
+*/
 int cambiar_estado(t_PCB *pcb, t_estado_proceso nuevo_estado)
 {
     if (pcb == NULL)

@@ -38,6 +38,65 @@ static int cantidad_elementos(char **array)
     return cantidad;
 }
 
+t_planificador inicializar_fifo(t_config *config)
+{
+    t_planificador planificador;
+    planificador.algoritmo_actual = FIFO;
+    memset(&planificador.configuracion_algoritmo.fifo, 0, sizeof(config_cola_FIFO));
+
+    return planificador;
+}
+
+t_planificador inicializar_rr(t_config *config)
+{
+    int quantum = config_get_int_value(config, "RR_QUANTUM");
+    
+    t_planificador planificador;
+    planificador.algoritmo_actual = RR;
+    planificador.configuracion_algoritmo.rr.quantum = quantum;
+
+    return planificador;
+}
+
+t_planificador inicializar_cmn(t_config *config)
+{
+    t_planificador planificador;
+
+    char **queues_algorithms = config_get_array_value(config,"QUEUES_ALGORITHMS");
+    char **quantum_per_level = config_get_array_value(config, "QUANTUM_PER_LEVEL");
+    bool queue_preemption = string_equals_ignore_case(
+        config_get_string_value(config, "QUEUE_PREEMPTION"), "TRUE"
+    );
+
+    int cantidad_colas = cantidad_elementos(queues_algorithms);
+
+    planificador.algoritmo_actual = CMN;
+
+    //Vieja implementacion pero hay que adaptarla a lo que tenemos ahora, por eso la dejo comentada
+    // t_list* lista_listos = obtener_lista_por_estado(LISTO);
+
+    // config_tabla_CMN *tabla = &planificador.configuracion_algoritmo.cmn;
+    // tabla->cantidad_niveles_prioridad = cantidad_colas;
+    // tabla->desalojo_habilitado = queue_preemption;
+    // tabla->colas = malloc(sizeof(config_cola_CMN)* cantidad_colas);
+
+    // for (int i = 0; i < cantidad_colas; i++)
+    // {
+    //     config_cola_CMN *cola = &tabla->colas[i];
+
+    //     cola->nivel_de_prioridad = i;
+    //     cola->algoritmo_de_la_cola = planificador_de_string_a_enum(queues_algorithms[i]);
+    //     if (cola->algoritmo_de_la_cola== RR)
+    //     {
+    //         cola->config.rr.quantum = atoi(quantum_per_level[i]);
+    //     }
+
+    //     cola->cola_cmn = list_create();
+    // }
+
+    return planificador;
+}
+
 t_planificador inicializar_planificador(t_config *config)
 {
     char *algoritmo_str =config_get_string_value(config, "PLANIFICATION_ALGORITHM");
@@ -61,138 +120,267 @@ t_planificador inicializar_planificador(t_config *config)
     }
 }
 
-t_planificador inicializar_fifo(t_config *config)
+/*
+* Envia un proceso a ejecutar a la CPU y espera la respuesta de que el proceso se está ejecutando
+* fd_conexion: descriptor del socket de conexión con la CPU
+* pcb: dirección de memoria del PCB del proceso a ejecutar
+*/
+void enviar_proceso_a_ejecutar(int* fd_conexion, t_PCB *pcb)
 {
-    t_planificador planificador;
+    t_paquete* proceso_a_ejecutar = crear_paquete(EXECUTE_PROCESS);
 
-    planificador.algoritmo_actual = FIFO;
-    planificador.cola_de_procesos = list_create();
-
-    memset(
-        &planificador.configuracion_algoritmo.fifo,
-        0,
-        sizeof(config_cola_FIFO)
-    );
-
-    return planificador;
-}
-
-t_planificador inicializar_rr(t_config *config)
-{
-    int quantum = config_get_int_value(config, "RR_QUANTUM");
-    
-    t_planificador planificador;
-    planificador.algoritmo_actual = RR;
-    planificador.cola_de_procesos = list_create();
-    planificador.configuracion_algoritmo.rr.quantum = quantum;
-
-    return planificador;
-}
-
-t_planificador inicializar_cmn(t_config *config)
-{
-    t_planificador planificador;
-
-    char **queues_algorithms = config_get_array_value(config,"QUEUES_ALGORITHMS");
-    char **quantum_per_level = config_get_array_value(config, "QUANTUM_PER_LEVEL");
-    bool queue_preemption = string_equals_ignore_case(
-        config_get_string_value(config, "QUEUE_PREEMPTION"), "TRUE"
-    );
-
-    int cantidad_colas = cantidad_elementos(queues_algorithms);
-
-    planificador.algoritmo_actual = CMN;
-    planificador.cola_de_procesos = list_create();
-
-    config_tabla_CMN *tabla = &planificador.configuracion_algoritmo.cmn;
-    tabla->cantidad_niveles_prioridad = cantidad_colas;
-    tabla->desalojo_habilitado = queue_preemption;
-    tabla->colas = malloc(sizeof(config_cola_CMN)* cantidad_colas);
-
-    for (int i = 0; i < cantidad_colas; i++)
-    {
-        config_cola_CMN *cola = &tabla->colas[i];
-
-        cola->nivel_de_prioridad = i;
-        cola->algoritmo_de_la_cola = planificador_de_string_a_enum(queues_algorithms[i]);
-        if (cola->algoritmo_de_la_cola== RR)
-        {
-            cola->config.rr.quantum = atoi(quantum_per_level[i]);
-        }
-    }
-
-    return planificador;
-}
-
-void destruir_planificador(t_planificador* planificador)
-{
-    if (planificador == NULL)
+    if (proceso_a_ejecutar == NULL)
         return;
 
-    // Liberar configuración específica
-    switch (planificador->algoritmo_actual)
-    {
-        case CMN:
-            free(
-                planificador
-                    ->configuracion_algoritmo
-                    .cmn
-                    .colas
-            );
-            planificador
-                ->configuracion_algoritmo
-                .cmn
-                .colas = NULL;
-            break;
+    proceso_a_ejecutar->buffer->size = sizeof(uint32_t);
+    proceso_a_ejecutar->buffer->stream = malloc(sizeof(uint32_t));
 
-        case FIFO:
-        case RR:
-            break;
+    if (proceso_a_ejecutar->buffer->stream == NULL){
+        eliminar_paquete(proceso_a_ejecutar);
+        return;
     }
 
-    // Liberar lista de procesos
-    if (planificador->cola_de_procesos != NULL)
-    {
-        list_destroy(planificador->cola_de_procesos);
-        planificador->cola_de_procesos = NULL;
+    memcpy(proceso_a_ejecutar->buffer->stream, &pcb->pid ,sizeof(uint32_t));
+
+    if (enviar_paquete(*fd_conexion, proceso_a_ejecutar) == -1){
+        log_error(logger,"Error enviando PID");
     }
+
+    eliminar_paquete(proceso_a_ejecutar);
+
+    t_paquete* paquete_respuesta = recibir_paquete_socket(*fd_conexion); 
+
+    if(paquete_respuesta == NULL){
+        log_error(logger,"Error recibiendo respuesta de ejecución");
+        return;
+    }
+
+    if(paquete_respuesta->codigo_operacion != PROCESS_EXECUTING ){
+        log_error(logger,"Error en la ejecución del proceso en CPU");
+        eliminar_paquete(paquete_respuesta);   
+        return;
+    }
+
+    int pid_respuesta = malloc(paquete_respuesta->buffer->size);
+    memcpy(paquete_respuesta->buffer->stream, &pid_respuesta, sizeof(uint32_t));
+
+    if(pid_respuesta != pcb->PID){
+        log_error(logger,"Error: PID de respuesta no coincide con el PID del proceso a ejecutar");
+    }
+
+    eliminar_paquete(paquete_respuesta);
+
+    cambiar_estado(pcb, EJECUTANDO);
 }
 
-/*
-    TODO: Implementar funciones para solicitar contexto, liberar contexto, ejecutar cada algoritmo y desalojar procesos.
-*/
-
-void solicitar_contexto_proceso(t_PCB *pcb)
+void desalojar_proceso(t_PCB *pcb)
 {
-    // Implementación para solicitar el contexto de un proceso
+    // Implementación del desalojo de un proceso, que puede ser por fin de quantum o por prioridad
+    switch (t_planificador->algoritmo_actual)
+    {
+    case CMN:
+        //TODO: IMPLEMENTAR DESALOJO PARA CMN
+        break;
+    
+    case FIFO:
+    case RR:
+        cambiar_estado(pcb, LISTO);
+        break;
+
+    default:
+        log_error(logger, "Algoritmo desconocido en función desalojar_proceso");
+        break;
+    }
+
 }
 
-void enviar_contexto_proceso(t_PCB *pcb)
-{
-    // Implementación para enviar el contexto de un proceso
-}
-
-void liberar_contexto_proceso(t_PCB *pcb)
-{
-    // Implementación para liberar el contexto de un proceso
-}
-
-void ejecutar_fifo()
+void ejecutar_fifo(int fd_conexion_cpu)
 {
     // Implementación del algoritmo FIFO
+    t_list* lista_listos = obtener_lista_por_estado(LISTO);
+    if (list_is_empty(lista_listos))
+    {        
+        log_info(logger, "No hay procesos en estado LISTO para ejecutar");
+        return;
+    }
+    t_PCB *pcb_a_enviar = list_slice_and_remove(lista_listos, 0, 1)[0];
+    if (pcb_a_enviar != NULL)
+    {
+        enviar_proceso_a_ejecutar(&fd_conexion_cpu, pcb_a_enviar);
+    }
 }
 
-void ejecutar_rr()
+void enviar_interupcion_a_proceso(int fd_conexion, t_PCB *pcb)
+{
+    t_paquete* paquete = crear_paquete(CHECK_INTERRUPT);
+
+    if (paquete == NULL)
+        return;
+
+    paquete->buffer->size = sizeof(uint32_t);
+    paquete->buffer->stream = malloc(sizeof(uint32_t));
+
+    if (paquete->buffer->stream == NULL){
+        eliminar_paquete(paquete);
+        return;
+    }
+
+    int32_t pid_solicitud = pcb->PID;
+    memcpy(paquete->buffer->stream, &pid_solicitud , sizeof(uint32_t));
+
+    if (enviar_paquete(fd_conexion, paquete) == -1){
+        log_error(logger,"Error enviando PID");
+        eliminar_paquete(paquete);
+        return;
+    }
+    
+    eliminar_paquete(paquete);
+
+    // Esperar respuesta de interrupción del proceso del CPU
+    t_paquete* paquete_respuesta = recibir_paquete_socket(*fd_conexion);
+    
+    if(paquete_respuesta == NULL || paquete_respuesta->codigo_operacion != CHECK_INTERRUPT_RESPONSE){
+        log_error(logger,"Error recibiendo respuesta de interrupcion");
+        eliminar_paquete(paquete_respuesta);   
+        return ;
+    }
+
+    if(paquete_respuesta->buffer->size != sizeof(uint32_t)){
+        log_error(logger, "Tamaño de respuesta inválido");
+
+        eliminar_paquete(paquete_respuesta);
+
+        return ;
+    }
+    uint32_t pid_respuesta = *(uint32_t*)paquete_respuesta->buffer->stream;
+
+    if(pid_respuesta != pid_solicitud){
+        log_error(logger,"Error: PID de respuesta no coincide con el PID del proceso a desalojar");
+        eliminar_paquete(paquete_respuesta);   
+        return ;
+    }
+
+    cambiar_estado(pcb, LISTO);
+    eliminar_paquete(paquete_respuesta);   
+}   
+
+void* esperar_quantum(void* arg)
+{
+    t_interruption* interrupcion_config = arg;
+
+    usleep(interruption_config->quantum * 1000); // Convertir quantum de milisegundos a microsegundos
+
+    if (interruption_config->proceso_ejecutando && interrupcion_config->proceso_ejecutando->t_estado_proceso == EJECUTANDO)
+    {
+        enviar_interupcion_a_proceso(
+            interruption_config->fd_conexion_cpu, 
+            interrupcion_config->proceso_ejecutando
+        );
+    }
+
+    return NULL;
+}
+
+void ejecutar_rr(int fd_conexion_cpu)
 {
     // Implementación del algoritmo Round Robin
+    t_list* lista_listos = obtener_lista_por_estado(LISTO);
+    if (list_is_empty(lista_listos))
+    {        
+        log_info(logger, "No hay procesos en estado LISTO para ejecutar");
+        return;
+    }
+
+    t_PCB *pcb_a_enviar = list_slice_and_remove(lista_listos, 0, 1)[0];
+     if (pcb_a_enviar != NULL){
+        enviar_proceso_a_ejecutar(&fd_conexion_cpu, pcb_a_enviar);
+    }
+
+    //Creo un hilo que espera el quantum para enviar una interrupción al proceso si este no terminó de ejecutarse
+    t_interruption interruption;
+    interruption.quantum = planificador.configuracion_algoritmo.rr.quantum;
+    interruption.fd_conexion_cpu = fd_conexion_cpu;
+    interruption.proceso_ejecutando = pcb_a_enviar;
+    pthread_mutex_init(&interruption.mutex, NULL);
+
+    pthread_t hilo_espera_quantum;
+    pthread_create(&hilo_espera_quantum, NULL, esperar_quantum, &interruption);
+    pthread_join(hilo_espera_quantum, NULL);
 }
 
-void ejecutar_cmn()
+void esperar_respuesta_cpu(int fd_conexion_cpu, t_PCB *pcb)
+{
+    while(1){
+            t_paquete* paquete_respuesta = recibir_paquete_socket(fd_conexion_cpu);
+            
+            if(paquete_respuesta == NULL){
+                log_error(logger,"Error recibiendo respuesta de la CPU de socket: %i", fd_conexion_cpu);
+                eliminar_paquete(paquete_respuesta);   
+                return ;
+            }
+
+            if(paquete_respuesta->buffer->size != sizeof(uint32_t)){
+                log_error(logger, "Tamaño de respuesta inválido");
+                eliminar_paquete(paquete_respuesta);
+                return ;
+            }
+
+            uint32_t pid_respuesta = *(uint32_t*)paquete_respuesta->buffer->stream;
+
+            if(pid_respuesta != pcb->PID){
+                log_error(logger,"Error: PID de respuesta no coincide con el PID del proceso a ejecutar");
+                eliminar_paquete(paquete_respuesta);   
+                return ;
+            }
+
+            switch (paquete_respuesta->codigo_operacion)
+            {
+            case CPU_RUNING:
+                cambiar_estado(pcb, EJECUTANDO);
+                break;
+
+            case CPU_FINISH:
+                cambiar_estado(pcb, TERMINADO);
+                break;
+
+            case CHECK_INTERRUPT:
+                cambiar_estado(pcb, LISTO);
+                break;
+            
+            default:
+                break;
+            }
+        
+            eliminar_paquete(paquete_respuesta);   
+    }
+}
+
+
+void ejecutar_cmn(int fd_conexion_cpu)
 {
     // Implementación del algoritmo CMN
 }
 
-void desalojar_proceso(t_PCB *pcb, t_planificador *planificador)
-{
-    // Implementación para desalojar un proceso
-}
+/*
+
+ENVIAR PROCESO FIFO
+1 enviar pid al cpu el primer proceso de la cola
+2 el cpu responde el pid
+3 cambio el estado del proceso a ejecutando
+4 el cpu me dice que el proceso termino de ejecutarse
+5 repetir paso 1
+
+ENVIAR PROCESO RR
+1 enviar pid al cpu el primer proceso de la cola
+2 el cpu responde el pid
+3 cambio el estado del proceso a ejecutando
+4 creo un hilo que espere una respuesta de que el proceso termino
+5 creo un hilo que espera el quantum del proceso que llame a una interrupcion luego de un sleep del quantum
+
+6 si el proceso termino antes de que se cumpla el quantum eliminar hilo de espera de quantum
+7 si el proceso no termino antes de que se cumpla el quantum enviar interrupcion al proceso y eliminar hilo de espera de quantum
+
+8 repetir paso 1
+
+*/
+

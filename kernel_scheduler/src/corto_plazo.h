@@ -3,6 +3,12 @@
 
 #include <commons/string.h>
 #include <commons/config.h>
+#include <commons/log.h>
+#include <pthread.h>
+
+#include "estado_procesos.h"
+#include "mensajes.h"
+#include "structs.h"
 
 /* =========================
 STRUCTS
@@ -23,6 +29,12 @@ typedef struct {
 } config_cola_RR;
 
 typedef struct {
+    int quantum;
+    int fd_conexion_cpu;
+    t_PCB* proceso_ejecutando;
+} t_interruption;
+
+typedef struct {
 
     int nivel_de_prioridad;
     t_algoritmo_planificacion algoritmo_de_la_cola;
@@ -32,6 +44,7 @@ typedef struct {
         config_cola_RR rr;
     } config;
 
+    t_list* cola_cmn;
 } config_cola_CMN;
     
 // Configuraciónes de la tabla de CMN -------------------------------------
@@ -56,9 +69,9 @@ typedef struct {
         config_tabla_CMN cmn;
     } configuracion_algoritmo;
 
-    t_list *cola_de_procesos;
-
 } t_planificador;
+
+// buffer de mensajes ------------------------------------------------------
 
 /* =========================
 FUNCIONES
@@ -75,14 +88,14 @@ t_planificador inicializar_cmn(t_config *config);
 void destruir_planificador(t_planificador* planificador);
 
 // contexto de ejecucion de procesos
-void solicitar_contexto_proceso(t_PCB *pcb);
-void enviar_contexto_proceso(t_PCB *pcb);
-void liberar_contexto_proceso(t_PCB *pcb);
-void desalojar_proceso(t_PCB *pcb, t_planificador *planificador);
+void desalojar_proceso(t_PCB *pcb);
 
 //Ejecucion de planificadores
 void ejecutar_fifo();
 void ejecutar_rr();
 void ejecutar_cmn();
+
+extern t_log* logger;
+extern t_planificador* planificador; // el planificador sera una variable global en main.c para que pueda ser accedida por las funciones de ejecución y desalojo
 
 #endif
