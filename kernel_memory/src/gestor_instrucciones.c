@@ -109,7 +109,7 @@ static t_list *cargar_lineas_instrucciones(const char *contenido)
             linea[longitud - 1] = '\0';
         }
 
-        list_add(instrucciones, string_duplicate(linea));
+        list_add(instrucciones, strdup(linea));
     }
 
     string_array_destroy(lineas);
@@ -141,7 +141,7 @@ void gestor_instrucciones_init(const char *basepath)
 
     if (basepath != NULL)
     {
-        scripts_basepath = string_duplicate((char *)basepath);
+        scripts_basepath = strdup((char *)basepath);
     }
 
     instrucciones_por_pid = dictionary_create();
