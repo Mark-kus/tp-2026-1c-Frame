@@ -41,7 +41,7 @@ int main(int argc, char *argv[])
     log_info(logger, "%s", port_kernel_memory);
     log_info(logger, "Puerto escucha: %s", port_kernel_scheduler);
 
-    mediano_plazo_init(config);
+    suspension_init(config);
 
     // 1. Conectar a memory
     int conexion = crear_conexion(ip_kernel_memory, port_kernel_memory);

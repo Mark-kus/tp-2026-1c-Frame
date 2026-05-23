@@ -6,10 +6,19 @@
 #include "estado_procesos.h"
 #include "structs.h"
 
-// Inicializa la configuración del módulo de mediano plazo
-void mediano_plazo_init(t_config *config);
+// Inicializa la configuración de suspensión
+void suspension_init(t_config *config);
+
+// Crea un timer de suspensión para el PCB y lo registra por PID
+void crear_timer_suspension(t_PCB *pcb);
+
+// Elimina el timer de suspensión asociado al PCB, si existe
+void eliminar_timer_suspension(t_PCB *pcb);
 
 // Registrar que un proceso pasó a estado BLOCK (BLOQUEADO)
 void bloquear_proceso(t_PCB *pcb);
+
+// Registrar que un proceso salió de BLOCK y volvió a READY o SUSP. READY
+void desbloquear_proceso(t_PCB *pcb);
 
 #endif // MEDIANO_PLAZO_H_
