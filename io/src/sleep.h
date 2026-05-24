@@ -22,6 +22,6 @@ typedef struct
     uint32_t pid;
 } t_mensaje_sleep;
 
-void *atender_sleep(void *conexion);
+void atender_sleep(int conexion, t_paquete* paquete);
 
 #endif 

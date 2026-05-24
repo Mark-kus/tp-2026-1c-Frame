@@ -24,42 +24,6 @@ typedef enum
     TERMINADO
 } t_estado_proceso;
 
-/**
- * Códigos de operación (mensajes entre módulos)
- */
-typedef enum
-{
-    // GENERAL
-    OP_OK,
-
-    // CPU <-> KERNEL MEMORY
-    OP_SOLICITAR_CONTEXTO,      // CPU -> KM: pide contexto de ejecución por PID
-    OP_GUARDAR_CONTEXTO,        // CPU -> KM: guarda contexto actualizado
-    OP_FETCH_INSTRUCCION,       // CPU -> KM: pide instrucción [PID, PC]
-    OP_RESPUESTA_INSTRUCCION,   // KM -> CPU: responde con string de instrucción
-    OP_PSEUDOCODE_READ,
-
-    // MEMORY
-    OP_MEMORY_READ,
-    OP_MEMORY_WRITE,
-    OP_MEMORY_CREATE_SEGMENT,
-
-    // SCHEDULLER
-    CPU_RUNING,
-    CPU_FINISH,
-    EXECUTE_PROCESS,
-    CHECK_INTERRUPT,
-
-    // SWAP
-
-    // IO
-    OP_STDIN_REQUEST,
-    OP_STDIN_RESPONSE,
-    OP_STDOUT_WRITE,
-    OP_SLEEP,
-} op_code;
-
-
 // ============================================================================
 // STRUCTS
 // ============================================================================
@@ -110,6 +74,47 @@ typedef struct
     int estado;                   // Estado del mutex (1 = libre, 0 = ocupado)
     t_queue *procesos_bloqueados; // Cola de procesos bloqueados esperando el mutex
 } t_mutex;
+
+/**
+ * Códigos de operación (mensajes entre módulos)
+ */
+typedef enum
+{
+
+    // CPU <-> SCHEDULER
+    OP_DESPACHAR_PROCESO,       // Scheduler -> CPU: envía PID a ejecutar
+    OP_FIN_QUANTUM,             // CPU -> Scheduler: devuelve contexto por fin de quantum
+    OP_SYSCALL,                 // CPU -> Scheduler: devuelve contexto por syscall
+    OP_PROCESO_FINALIZADO,      // CPU -> Scheduler: proceso terminó (EXIT)
+    OP_INTERRUPCION,            // Scheduler -> CPU: interrumpir proceso actual
+
+    // CPU <-> KERNEL MEMORY
+    OP_SOLICITAR_CONTEXTO,      // CPU -> KM: pide contexto de ejecución por PID
+    OP_GUARDAR_CONTEXTO,        // CPU -> KM: guarda contexto actualizado
+    OP_FETCH_INSTRUCCION,       // CPU -> KM: pide instrucción [PID, PC]
+    OP_RESPUESTA_INSTRUCCION,   // KM -> CPU: responde con string de instrucción
+    OP_PSEUDOCODE_READ,
+
+    // MEMORY
+    OP_MEMORY_READ,
+    OP_MEMORY_WRITE,
+    OP_MEMORY_CREATE_SEGMENT,
+
+    // SCHEDULLER
+    CPU_RUNING,
+    CPU_FINISH,
+    EXECUTE_PROCESS,
+    CHECK_INTERRUPT,
+
+    // SWAP
+
+    // IO
+    OP_STDIN_REQUEST,
+    OP_STDIN_RESPONSE,
+    OP_STDOUT_WRITE,
+    OP_STDOUT_END,
+    OP_SLEEP,
+} op_code;
 
 /**
  * Estructura basica de un buffer
