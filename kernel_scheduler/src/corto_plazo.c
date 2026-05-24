@@ -29,11 +29,13 @@ char* planificador_de_enum_a_string(t_algoritmo_planificacion codigo)
 
 static int cantidad_elementos(char **array)
 {
+    if(array == NULL)
+        return 0;
+
     int cantidad = 0;
 
-    while (array[cantidad] != NULL){
+    while(array[cantidad] != NULL)
         cantidad++;
-    }
 
     return cantidad;
 }

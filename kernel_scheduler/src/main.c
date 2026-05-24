@@ -35,9 +35,11 @@ int main(int argc, char *argv[])
     }
 
     // INICIALIZAR PLANIFICADOR
-    iniciar_cpus();
-    planificador=malloc(sizeof(t_planificador));
-    *planificador = inicializar_planificador(config);
+iniciar_cpus();
+
+planificador = malloc(sizeof(t_planificador));
+
+*planificador = inicializar_planificador(config);
 
     // Leo los valores del config y los guardamos en nuestras vars
     char *ip_kernel_memory = config_get_required(config, "IP_KERNEL_MEMORY");
