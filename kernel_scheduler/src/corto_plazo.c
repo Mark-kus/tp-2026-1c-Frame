@@ -41,8 +41,10 @@ static int cantidad_elementos(char **array)
 t_planificador inicializar_fifo(t_config *config)
 {
     t_planificador planificador;
-    planificador->algoritmo_actual = FIFO;
-    memset(&planificador->configuracion_algoritmo.fifo, 0, sizeof(config_cola_FIFO));
+
+    planificador.algoritmo_actual = FIFO;
+
+    memset(&planificador.configuracion_algoritmo.fifo, 0, sizeof(config_cola_FIFO));
 
     return planificador;
 }
@@ -52,8 +54,8 @@ t_planificador inicializar_rr(t_config *config)
     int quantum = config_get_int_value(config, "RR_QUANTUM");
     
     t_planificador planificador;
-    planificador->algoritmo_actual = RR;
-    planificador->configuracion_algoritmo.rr.quantum = quantum;
+    planificador.algoritmo_actual = RR;
+    planificador.configuracion_algoritmo.rr.quantum = quantum;
 
     return planificador;
 }
@@ -70,12 +72,12 @@ t_planificador inicializar_cmn(t_config *config)
 
     int cantidad_colas = cantidad_elementos(queues_algorithms);
 
-    planificador->algoritmo_actual = CMN;
+    planificador.algoritmo_actual = CMN;
 
     //Vieja implementacion pero hay que adaptarla a lo que tenemos ahora, por eso la dejo comentada
     // t_list* lista_listos = obtener_lista_por_estado(LISTO);
 
-    // config_tabla_CMN *tabla = &planificador->configuracion_algoritmo.cmn;
+    // config_tabla_CMN *tabla = &planificador.configuracion_algoritmo.cmn;
     // tabla->cantidad_niveles_prioridad = cantidad_colas;
     // tabla->desalojo_habilitado = queue_preemption;
     // tabla->colas = malloc(sizeof(config_cola_CMN)* cantidad_colas);
@@ -155,7 +157,7 @@ void enviar_proceso_a_ejecutar(int fd_conexion_cpu, t_PCB *pcb)
         return;
     }
 
-    if(paquete_respuesta->codigo_operacion != PROCESS_EXECUTING ){
+    if(paquete_respuesta->codigo_operacion != CPU_RUNING ){
         log_error(logger,"Error en la ejecución del proceso en CPU");
         eliminar_paquete(paquete_respuesta);   
         return;
@@ -197,7 +199,7 @@ void ejecutar_fifo(int fd_conexion_cpu)
 {
     // Implementación del algoritmo FIFO
     t_list* lista_listos = obtener_lista_por_estado(LISTO);
-    if (list_is_empty(lista_listos))
+    if(lista_listos == NULL || list_is_empty(lista_listos))
     {        
         log_info(logger, "No hay procesos en estado LISTO para ejecutar");
         return;
@@ -238,7 +240,7 @@ void enviar_interupcion_a_proceso(int fd_conexion_cpu, t_PCB *pcb)
     // Esperar respuesta de interrupción del proceso del CPU
     t_paquete* paquete_respuesta = recibir_paquete_socket(fd_conexion_cpu);
     
-    if(paquete_respuesta == NULL || paquete_respuesta->codigo_operacion != CHECK_INTERRUPT_RESPONSE){
+    if(paquete_respuesta == NULL || paquete_respuesta->codigo_operacion != CHECK_INTERRUPT){
         log_error(logger,"Error recibiendo respuesta de interrupcion");
         eliminar_paquete(paquete_respuesta);   
         return ;
@@ -269,7 +271,7 @@ void* esperar_quantum(void* arg)
 
     usleep(interruption_config->quantum * 1000); // Convertir quantum de milisegundos a microsegundos
 
-    if (interruption_config->proceso_ejecutando && interrupcion_config->proceso_ejecutando->t_estado_proceso == EJECUTANDO)
+    if (interruption_config->proceso_ejecutando && interruption_config->proceso_ejecutando->estado == EJECUTANDO)
     {
         enviar_interupcion_a_proceso(
             interruption_config->fd_conexion_cpu, 
@@ -285,13 +287,13 @@ void ejecutar_rr(int fd_conexion_cpu)
 {
     // Implementación del algoritmo Round Robin
     t_list* lista_listos = obtener_lista_por_estado(LISTO);
-    if (list_is_empty(lista_listos))
+    if(lista_listos == NULL || list_is_empty(lista_listos))
     {        
         log_info(logger, "No hay procesos en estado LISTO para ejecutar");
         return;
     }
 
-    t_PCB *pcb_a_enviar = list_slice_and_remove(lista_listos, 0, 1)[0];
+    t_PCB *pcb_a_enviar = list_remove(lista_listos, 0);
      if (pcb_a_enviar != NULL){
         enviar_proceso_a_ejecutar(fd_conexion_cpu, pcb_a_enviar);
     }
@@ -305,7 +307,7 @@ void ejecutar_rr(int fd_conexion_cpu)
 
     pthread_t hilo_espera_quantum;
     pthread_create(&hilo_espera_quantum, NULL, esperar_quantum, interruption);
-    pthread_detach(hilo_espera_quantum, NULL);
+    pthread_detach(hilo_espera_quantum);
 }
 
 void ejecutar_cmn(int fd_conexion_cpu)
@@ -366,10 +368,11 @@ void loop_esperar_respuesta_cpu(int fd_conexion_cpu, t_PCB *pcb)
 
 
 // FUNCIONES PARA IMPLENTACION CON MULTIPLES CPUS
-t_cpu_context listado_cpus = {0};
 // Función para buscar una CPU libre en el listado de CPUs, y marcarla como ocupada para reservarla
 t_cpu_context* buscar_cpu_libre()
 {
+    if(listado_cpus == NULL) return NULL;
+
     for (int i = 0; i < list_size(listado_cpus); i++)
     {
         t_cpu_context* cpu = list_get(listado_cpus, i);
@@ -397,7 +400,7 @@ void liberar_cpu(t_cpu_context* cpu)
     pthread_mutex_lock(&cpu->mutex);
 
     cpu->libre = true;
-    cpu->ejecutando = NULL;
+    cpu->pcb = NULL;
 
     pthread_mutex_unlock(&cpu->mutex);
 }
@@ -421,8 +424,18 @@ void* loop_escuchar_cpu(void* arg)
             continue;
         }
 
-        uint32_t pid_respuesta = *(uint32_t*)paquete_respuesta->buffer->stream;
-        if(pid_respuesta != cpu->pcb->PID){
+        // Evitar condiciones de carrera al acceder al PCB de la CPU, bloqueando la CPU mientras se accede a su PCB para verificar el PID del proceso que respondió y cambiar su estado en consecuencia
+        pthread_mutex_lock(&cpu->mutex);
+        t_PCB* pcb = cpu->pcb;
+        pthread_mutex_unlock(&cpu->mutex);
+
+        if(pcb == NULL){
+            eliminar_paquete(p);
+            continue;
+        }
+        
+        uint32_t pid_respuesta = *(uint32_t*)p->buffer->stream;
+        if(pid_respuesta != pcb->PID){
             log_error(logger,"Error: PID de respuesta no coincide con el PID del proceso a ejecutar");
             eliminar_paquete(p);   
             continue;
@@ -431,16 +444,16 @@ void* loop_escuchar_cpu(void* arg)
         switch (p->codigo_operacion)
             {
             case CPU_RUNING:
-                cambiar_estado(cpu->pcb, EJECUTANDO);
+                cambiar_estado(pcb, EJECUTANDO);
                 break;
 
             case CPU_FINISH:
-                cambiar_estado(cpu->pcb, TERMINADO);
+                cambiar_estado(pcb, TERMINADO);
                 liberar_cpu(cpu);
                 break;
 
             case CHECK_INTERRUPT:
-                cambiar_estado(cpu->pcb, LISTO);
+                cambiar_estado(pcb, LISTO);
                 liberar_cpu(cpu);
                 break;
             }
@@ -459,13 +472,21 @@ void* loop_planificador(void* arg)
             continue;
 
         t_list* lista_listos = obtener_lista_por_estado(LISTO);
+        if(lista_listos == NULL || list_is_empty(lista_listos)){
+            liberar_cpu(cpu);
+            continue;
+        }
         t_PCB* pcb = list_remove(lista_listos, 0);
 
         if(pcb==NULL)
             continue;
-
-        cpu->ejecutando=pcb;
+            
+        pthread_mutex_lock(&cpu->mutex);
+        
+        cpu->pcb=pcb;
         cpu->libre=false;
+
+        pthread_mutex_unlock(&cpu->mutex);
 
         enviar_proceso_a_ejecutar(
             cpu->fd,
@@ -483,12 +504,13 @@ void* loop_planificador(void* arg)
 
             pthread_t hilo_espera_quantum;
             pthread_create(&hilo_espera_quantum, NULL, esperar_quantum, interruption);
-            pthread_detach(hilo_espera_quantum, NULL);
+            pthread_detach(hilo_espera_quantum);
         }
     }
 }
 
 //TODO: implementar función para levantar hilos de escucha de CPU y planificador, y para agregar CPUs al listado de CPUs
-// void levantar_cpus() {
-
-// }
+void iniciar_cpus()
+{
+    listado_cpus = list_create();
+}

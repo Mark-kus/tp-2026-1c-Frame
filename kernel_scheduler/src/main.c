@@ -1,9 +1,12 @@
 #include "main.h"
 #include "largo_plazo.h"
 #include "mediano_plazo.h"
+#include "corto_plazo.h"
 
 // Definir logger como variable global
 t_log *logger;
+t_planificador* planificador;
+t_list* listado_cpus;
 
 int main(int argc, char *argv[])
 {
@@ -30,6 +33,11 @@ int main(int argc, char *argv[])
         config_destroy(config);
         return EXIT_FAILURE;
     }
+
+    // INICIALIZAR PLANIFICADOR
+    iniciar_cpus();
+    planificador=malloc(sizeof(t_planificador));
+    *planificador = inicializar_planificador(config);
 
     // Leo los valores del config y los guardamos en nuestras vars
     char *ip_kernel_memory = config_get_required(config, "IP_KERNEL_MEMORY");

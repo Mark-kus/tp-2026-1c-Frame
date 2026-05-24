@@ -78,7 +78,7 @@ typedef struct {
 
     pthread_mutex_t mutex;
 
-    t_PCB* ejecutando;
+    t_PCB* pcb;
 
 } t_cpu_context;
 
@@ -115,9 +115,10 @@ t_cpu_context* buscar_cpu_libre();
 void liberar_cpu(t_cpu_context* cpu);
 void* loop_escuchar_cpu(void* arg);
 void* loop_planificador(void* arg);
-void* loop_esperar_respuesta_cpu_multicpu(void* arg);
+void iniciar_cpus();
 
 extern t_log* logger;
 extern t_planificador* planificador; // el planificador sera una variable global en main.c para que pueda ser accedida por las funciones de ejecución y desalojo
+extern t_list* listado_cpus;
 
 #endif

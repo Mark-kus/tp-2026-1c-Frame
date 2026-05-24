@@ -2,7 +2,7 @@
 
 #include <commons/log.h>
 
-static t_list *obtener_lista_por_estado(t_estado_proceso estado)
+t_list *obtener_lista_por_estado(t_estado_proceso estado)
 {
     switch (estado)
     {

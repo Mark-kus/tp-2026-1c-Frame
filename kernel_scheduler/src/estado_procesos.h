@@ -22,5 +22,7 @@ void listado_procesos_init(void);
 int agregar_proceso_a_estado(t_estado_proceso estado, t_PCB *pcb);
 int quitar_proceso_de_estado_por_pid(t_estado_proceso estado, uint32_t pid);
 int cambiar_estado(t_PCB *pcb, t_estado_proceso nuevo_estado);
+t_list *obtener_lista_por_estado(t_estado_proceso estado);
+
 
 #endif // ESTADO_PROCESOS_H_
