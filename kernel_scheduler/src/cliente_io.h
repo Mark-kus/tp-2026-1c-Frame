@@ -9,7 +9,6 @@
 #include "structs.h"
 #include "mensajes.h"
 
-void *solicitar_stdin(void *fd_conexion_ptr);
 void *solicitar_io(void *fd_conexion_ptr);
 
 typedef struct {

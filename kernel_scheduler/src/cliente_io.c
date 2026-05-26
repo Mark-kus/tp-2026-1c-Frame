@@ -17,12 +17,11 @@
 
 */
 
-void *solicitar_stdin(void *fd_conexion_ptr){
-    int fd_conexion = *((int *)fd_conexion_ptr);
+static void solicitar_stdin(int fd_conexion, int pid, int cantidad_a_leer){
 
     t_peticion_stdin peticion;
-    peticion.pid = 1;
-    peticion.cantidad_a_leer = 10;
+    peticion.pid = pid;
+    peticion.cantidad_a_leer = cantidad_a_leer;
 
     t_paquete paquete_peticion_stdin;
     paquete_peticion_stdin.codigo_operacion = OP_STDIN_REQUEST;
@@ -37,7 +36,7 @@ void *solicitar_stdin(void *fd_conexion_ptr){
     if (bytes <= 0){
         log_error(logger, "Error al enviar");
         close(fd_conexion);
-        return NULL;
+        return;
     }
 
      // ahora esperar respuesta del IO
@@ -50,14 +49,14 @@ void *solicitar_stdin(void *fd_conexion_ptr){
 
         close(fd_conexion);
 
-        return NULL;
+        return;
     }
 
-    if (bytes <= 0){
+    if (paquete_respuesta == NULL || bytes <= 0){
         log_error(logger, "Error al recibir respuesta del IO");
         eliminar_paquete(paquete_respuesta);
         close(fd_conexion);
-        return NULL;
+        return;
     }
 
     int offset = 0;
@@ -90,17 +89,35 @@ void *solicitar_io(void *fd_conexion_ptr){
 
     if (procesar_handshake_servidor(fd_conexion) == -1){
         close(fd_conexion);
+        free(fd_conexion_ptr);
         return NULL;
     }
 
-    int pid = 0; // TODO: obtener el PID del paquete
+    t_paquete *solicitud = recibir_paquete_socket(fd_conexion);
+    if (solicitud == NULL){
+        log_error(logger, "Error al recibir la solicitud de IO");
+        close(fd_conexion);
+        free(fd_conexion_ptr);
+        return NULL;
+    }
 
-    log_info(logger, "## PID: %d Inicio de IO\n", pid);
+    if (solicitud->codigo_operacion != OP_STDIN_REQUEST || solicitud->buffer == NULL || solicitud->buffer->stream == NULL || solicitud->buffer->size < sizeof(t_peticion_stdin)){
+        log_error(logger, "Operacion de IO invalida");
+        eliminar_paquete(solicitud);
+        close(fd_conexion);
+        free(fd_conexion_ptr);
+        return NULL;
+    }
 
-    // TODO: aca deberia haber un switch que lea los codigos de operacion y ejecute la funcion correspondiente (atender_stdin, atender_stdout, atender_sleep)
-    solicitar_stdin(fd_conexion_ptr);
+    t_peticion_stdin peticion;
+    memcpy(&peticion, solicitud->buffer->stream, sizeof(t_peticion_stdin));
+    eliminar_paquete(solicitud);
 
-    log_info(logger, "## PID: %d Fin de IO\n", pid);
+    log_info(logger, "## PID: %d Inicio de IO\n", peticion.pid);
+
+    solicitar_stdin(fd_conexion, peticion.pid, peticion.cantidad_a_leer);
+
+    log_info(logger, "## PID: %d Fin de IO\n", peticion.pid);
 
     
     free(fd_conexion_ptr);

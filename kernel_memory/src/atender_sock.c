@@ -20,7 +20,7 @@ static int enviar_ok_memoria(int fd_conexion)
     return enviar_paquete(fd_conexion, &paquete_respuesta);
 }
 
-static int enviar_instruccion_memoria(int fd_conexion, const char *instruccion)
+static int enviar_instruccion_memoria(int fd_conexion, uint32_t pid, uint32_t pc, const char *instruccion)
 {
     t_paquete paquete_respuesta;
     t_buffer buffer_respuesta;
@@ -51,8 +51,8 @@ static int enviar_instruccion_memoria(int fd_conexion, const char *instruccion)
     int resultado_envio = enviar_paquete(fd_conexion, &paquete_respuesta);
 
     log_info(logger, "PID: %u - Obtener instrucción: %u - Instrucción: %s",
-             *((uint32_t *)paquete_respuesta.buffer->stream),
-             *((uint32_t *)((char *)paquete_respuesta.buffer->stream + sizeof(uint32_t))),
+             pid,
+             pc,
              instruccion_a_enviar);
 
     free(instruccion_a_enviar);
@@ -79,7 +79,7 @@ static int procesar_fetch_instruccion(int fd_conexion, t_paquete *paquete)
         log_error(logger, "No se encontró la instrucción para PID %u y PC %u", pid, pc);
     }
 
-    return enviar_instruccion_memoria(fd_conexion, instruccion);
+    return enviar_instruccion_memoria(fd_conexion, pid, pc, instruccion);
 }
 
 void *atender_sock(void *fd_conexion_ptr)
