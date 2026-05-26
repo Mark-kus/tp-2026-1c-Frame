@@ -65,10 +65,41 @@ int main(int argc, char *argv[])
     }
 
     // Handshakes — las conexiones quedan abiertas para el ciclo de instrucción
-    realizar_handshake_cliente(fd_scheduler);
-    realizar_handshake_cliente(fd_scheduler_int);
-    realizar_handshake_cliente(fd_memory);
-    realizar_handshake_cliente(fd_stick);
+    if (realizar_handshake_cliente(fd_scheduler) == -1)
+    {
+        close(fd_scheduler);
+        close(fd_scheduler_int);
+        close(fd_memory);
+        close(fd_stick);
+        return EXIT_FAILURE;
+    }
+
+    if (realizar_handshake_cliente(fd_scheduler_int) == -1)
+    {
+        close(fd_scheduler);
+        close(fd_scheduler_int);
+        close(fd_memory);
+        close(fd_stick);
+        return EXIT_FAILURE;
+    }
+
+    if (realizar_handshake_cliente(fd_memory) == -1)
+    {
+        close(fd_scheduler);
+        close(fd_scheduler_int);
+        close(fd_memory);
+        close(fd_stick);
+        return EXIT_FAILURE;
+    }
+
+    if (realizar_handshake_cliente(fd_stick) == -1)
+    {
+        close(fd_scheduler);
+        close(fd_scheduler_int);
+        close(fd_memory);
+        close(fd_stick);
+        return EXIT_FAILURE;
+    }
 
     // Hilo dedicado a escuchar interrupciones del Scheduler
     iniciar_listener_interrupciones(fd_scheduler_int);

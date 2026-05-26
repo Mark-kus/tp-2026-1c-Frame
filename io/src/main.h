@@ -9,5 +9,7 @@
 #include <conexiones.h>
 #include <handshake_io.h>
 #include <stdin.h>
+#include <stdout.h>
+#include <sleep.h>
 
 #endif
