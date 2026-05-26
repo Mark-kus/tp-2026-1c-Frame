@@ -18,6 +18,10 @@ void atender_sleep(int conexion, t_paquete* paquete)
         }
 
         t_sleep *sleep_proceso = deserializar_paquete_sleep(paquete->buffer);
+        if (sleep_proceso == NULL){
+            log_error(logger, "Error al deserializar paquete sleep");
+            return;
+        }
         interfaz_io_sleep(sleep_proceso, conexion);
         free(sleep_proceso);
         //eliminar_paquete(paquete); //este free ya lo hace el dispatch REVISAR
@@ -56,7 +60,13 @@ void avisar_fin_io(int socket, uint32_t pid)
 /*------------FUNCIONES AUXILIARES A REVISAR----------- */
 t_sleep *deserializar_paquete_sleep(t_buffer *buffer)
 {
+    if (buffer == NULL || buffer->stream == NULL || buffer->size < (sizeof(uint32_t) * 2)){
+        log_error(logger, "Buffer invalido o truncado en deserializar_paquete_sleep");
+        return NULL;
+    }
+
     t_sleep *sleep = malloc(sizeof(t_sleep));
+    if (sleep == NULL) return NULL;
 
     void *stream = buffer->stream;
 

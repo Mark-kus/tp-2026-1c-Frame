@@ -33,6 +33,10 @@ static void solicitar_stdin(int fd_conexion, int pid, int cantidad_a_leer){
 
     int bytes = enviar_paquete(fd_conexion, &paquete_peticion_stdin);
 
+    /* Liberar buffers temporales del paquete de solicitud (no son liberados por enviar_paquete) */
+    free(paquete_peticion_stdin.buffer->stream);
+    free(paquete_peticion_stdin.buffer);
+
     if (bytes <= 0){
         log_error(logger, "Error al enviar");
         close(fd_conexion);
@@ -46,14 +50,12 @@ static void solicitar_stdin(int fd_conexion, int pid, int cantidad_a_leer){
 
     if (paquete_respuesta == NULL){
         log_error(logger, "Error al recibir respuesta del IO");
-
         close(fd_conexion);
-
         return;
     }
 
-    if (paquete_respuesta == NULL || bytes <= 0){
-        log_error(logger, "Error al recibir respuesta del IO");
+    if (paquete_respuesta->buffer == NULL || paquete_respuesta->buffer->stream == NULL || paquete_respuesta->buffer->size < (sizeof(int) * 2)){
+        log_error(logger, "Respuesta IO invalida o truncada");
         eliminar_paquete(paquete_respuesta);
         close(fd_conexion);
         return;
@@ -70,10 +72,22 @@ static void solicitar_stdin(int fd_conexion, int pid, int cantidad_a_leer){
     memcpy(&cantidad,(char*)paquete_respuesta->buffer->stream + offset,sizeof(int));
     offset += sizeof(int);
 
-    char* mensaje = malloc(cantidad + 1);
+    if (cantidad < 0 || paquete_respuesta->buffer->size < (sizeof(int) * 2 + (size_t)cantidad)){
+        log_error(logger, "Cantidad de mensaje invalida en respuesta IO");
+        eliminar_paquete(paquete_respuesta);
+        close(fd_conexion);
+        return;
+    }
+
+    char* mensaje = malloc((size_t)cantidad + 1);
+    if (mensaje == NULL){
+        log_error(logger, "Error al allocar memoria para mensaje");
+        eliminar_paquete(paquete_respuesta);
+        close(fd_conexion);
+        return;
+    }
 
     memcpy(mensaje,(char*)paquete_respuesta->buffer->stream + offset, cantidad);
-
     mensaje[cantidad] = '\0';
 
     log_info(logger, "## PID: %d - Mensaje recibido: %s", pid, mensaje);

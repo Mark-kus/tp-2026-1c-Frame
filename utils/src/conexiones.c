@@ -1,5 +1,6 @@
 #include "conexiones.h"
 #include <stdint.h>
+#include <sys/types.h>
 
 int iniciar_servidor(char *puerto)
 {
@@ -111,7 +112,7 @@ int crear_conexion(char *ip, char *puerto)
 
 int realizar_handshake_cliente(int socket_fd)
 {
-	size_t bytes;
+	ssize_t bytes;
 	int32_t handshake = 1;
 	int32_t result;
 
@@ -141,7 +142,7 @@ int realizar_handshake_cliente(int socket_fd)
 
 int procesar_handshake_servidor(int socket_fd)
 {
-	size_t bytes;
+	ssize_t bytes;
 	int32_t handshake;
 	int32_t resultOk = 0;
 	int32_t resultError = -1;

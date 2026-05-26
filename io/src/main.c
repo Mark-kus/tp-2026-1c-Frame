@@ -48,7 +48,7 @@ int main(int argc, char *argv[])
 
     int conexion_io = handshake_io();
 
-    if (conexion_io == EXIT_FAILURE){
+    if (conexion_io == -1){
         log_error(logger, "No se pudo establecer la conexión con Kernel Scheduler");
         log_destroy(logger);
         config_destroy(configuracion);

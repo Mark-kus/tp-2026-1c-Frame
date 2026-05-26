@@ -42,6 +42,11 @@ void enviar_stdin_al_scheduler(int socket, int pid, char* buffer, int cantidad) 
 }
 
 void atender_stdin(int fd_conexion, t_paquete *solicitud_kernel_scheduler) {
+    if (solicitud_kernel_scheduler == NULL || solicitud_kernel_scheduler->buffer == NULL || solicitud_kernel_scheduler->buffer->stream == NULL || solicitud_kernel_scheduler->buffer->size < sizeof(t_peticion_stdin)){
+        log_error(logger, "Solicitud STDIN invalida o truncada");
+        return;
+    }
+
     t_peticion_stdin peticion;
     memcpy(&peticion, solicitud_kernel_scheduler->buffer->stream, sizeof(t_peticion_stdin));
 
