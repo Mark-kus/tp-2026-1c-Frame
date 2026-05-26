@@ -15,6 +15,7 @@
 #include <decode.h>
 #include <execute.h>
 #include "fetch.h"
+#include "interrupt.h"
 
 extern t_log *logger;
 

@@ -3,6 +3,24 @@
 #include "mediano_plazo.h"
 #include "corto_plazo.h"
 
+static void *atender_interrupciones(void *server_fd_ptr)
+{
+    int server_fd = *((int *)server_fd_ptr);
+    free(server_fd_ptr);
+
+    while (1)
+    {
+        int cliente_fd = esperar_cliente(server_fd);
+        if (cliente_fd == -1)
+            continue;
+
+        procesar_handshake_servidor(cliente_fd);
+        // Mantiene la conexión abierta — el compañero implementará el envío de OP_INTERRUPCION acá
+    }
+
+    return NULL;
+}
+
 // Definir logger como variable global
 t_log *logger;
 t_planificador* planificador;
@@ -45,6 +63,7 @@ planificador = malloc(sizeof(t_planificador));
     char *ip_kernel_memory = config_get_required(config, "IP_KERNEL_MEMORY");
     char *port_kernel_memory = config_get_required(config, "PORT_KERNEL_MEMORY");
     char *port_kernel_scheduler = config_get_required(config, "PORT_KERNEL_SCHEDULER");
+    char *port_kernel_scheduler_int = config_get_required(config, "PORT_KERNEL_SCHEDULER_INT");
 
     // loggeamos para ver que haya leido correctamente
     log_info(logger, "%s", ip_kernel_memory);
@@ -111,6 +130,21 @@ planificador = malloc(sizeof(t_planificador));
     {
         pasar_nuevo_a_listo(pcb0);
     }
+
+    // Servidor de interrupciones — stub: acepta conexión y la mantiene abierta
+    int server_int_fd = iniciar_servidor(port_kernel_scheduler_int);
+    if (server_int_fd == -1)
+    {
+        log_error(logger, "No se pudo iniciar servidor de interrupciones");
+        abort();
+    }
+    log_info(logger, "Servidor de interrupciones listo en puerto %s", port_kernel_scheduler_int);
+
+    int *server_int_fd_ptr = malloc(sizeof(int));
+    *server_int_fd_ptr = server_int_fd;
+    pthread_t hilo_interrupciones;
+    pthread_create(&hilo_interrupciones, NULL, atender_interrupciones, server_int_fd_ptr);
+    pthread_detach(hilo_interrupciones);
 
     while (1)
     {

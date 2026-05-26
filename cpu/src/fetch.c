@@ -10,7 +10,7 @@ char *fetch(int fd_memoria, uint32_t pid, uint32_t pc) {
 
     // Construir request: [uint32_t PID][uint32_t PC]
     t_paquete *paquete = malloc(sizeof(t_paquete));
-    paquete->codigo_operacion = OP_FETCH_INSTRUCCION;
+    paquete->codigo_operacion = OP_PSEUDOCODE_READ;
     paquete->buffer = malloc(sizeof(t_buffer));
     paquete->buffer->size = sizeof(uint32_t) * 2;
     paquete->buffer->stream = malloc(paquete->buffer->size);
@@ -33,18 +33,15 @@ char *fetch(int fd_memoria, uint32_t pid, uint32_t pc) {
         return NULL;
     }
 
-    if (respuesta->codigo_operacion != OP_RESPUESTA_INSTRUCCION) {
+    if (respuesta->codigo_operacion != OP_OK) {
         log_error(logger, "## PID: %u - Opcode inesperado en respuesta de FETCH: %d", pid, respuesta->codigo_operacion);
         eliminar_paquete(respuesta);
         return NULL;
     }
 
-    uint32_t len;
-    memcpy(&len, respuesta->buffer->stream, sizeof(uint32_t));
-
-    char *instruccion = malloc(len + 1);
-    memcpy(instruccion, (char *)respuesta->buffer->stream + sizeof(uint32_t), len);
-    instruccion[len] = '\0';
+    // KM envía el string con null terminator incluido en el size
+    char *instruccion = malloc(respuesta->buffer->size);
+    memcpy(instruccion, respuesta->buffer->stream, respuesta->buffer->size);
 
     eliminar_paquete(respuesta);
     return instruccion;
