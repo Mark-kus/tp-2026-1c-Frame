@@ -22,6 +22,8 @@ static void *listener_interrupciones(void *fd_ptr)
         eliminar_paquete(paquete);
     }
 
+    /* Si salimos del loop, cerramos el descriptor para evitar fugas */
+    close(fd);
     return NULL;
 }
 

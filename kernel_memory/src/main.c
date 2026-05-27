@@ -72,6 +72,7 @@ int main(int argc, char *argv[])
                            atender_sock,
                            fd_conexion_ptr) != 0)
         {
+            close(*fd_conexion_ptr);
             free(fd_conexion_ptr);
             continue;
         }

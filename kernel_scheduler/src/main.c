@@ -14,7 +14,11 @@ static void *atender_interrupciones(void *server_fd_ptr)
         if (cliente_fd == -1)
             continue;
 
-        procesar_handshake_servidor(cliente_fd);
+        if (procesar_handshake_servidor(cliente_fd) == -1) {
+            log_error(logger, "Handshake de interrupciones fallido; cerrando cliente_fd");
+            close(cliente_fd);
+            continue;
+        }
         // Mantiene la conexión abierta — el compañero implementará el envío de OP_INTERRUPCION acá
     }
 
