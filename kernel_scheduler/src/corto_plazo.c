@@ -27,19 +27,6 @@ char *planificador_de_enum_a_string(t_algoritmo_planificacion codigo)
     }
 }
 
-static int cantidad_elementos(char **array)
-{
-    if (array == NULL)
-        return 0;
-
-    int cantidad = 0;
-
-    while (array[cantidad] != NULL)
-        cantidad++;
-
-    return cantidad;
-}
-
 t_planificador inicializar_fifo(t_config *config)
 {
     t_planificador planificador;
