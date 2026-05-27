@@ -1,44 +1,21 @@
 #include "stdin.h"
 
 void enviar_stdin_al_scheduler(int socket, int pid, char* buffer, int cantidad) {
-    t_paquete* paquete = malloc(sizeof(t_paquete));
-    if (paquete == NULL) {
-        log_error(logger, "Error al allocar memoria para el paquete de IO");
-        return;
-    }
-
-    paquete->codigo_operacion = OP_STDIN_RESPONSE;
-    paquete->buffer = malloc(sizeof(t_buffer));
-    if (paquete->buffer == NULL) {
-        log_error(logger, "Error al allocar memoria para el buffer de IO");
-        free(paquete);
-        return;
-    }
-
-    paquete->buffer->size = sizeof(int) * 2 + cantidad;
-    paquete->buffer->stream = malloc(paquete->buffer->size);
-    if (paquete->buffer->stream == NULL) {
+    uint32_t size = sizeof(int) * 2 + (uint32_t)cantidad;
+    void *stream = malloc(size);
+    if (stream == NULL) {
         log_error(logger, "Error al allocar memoria para el stream de IO");
-        free(paquete->buffer);
-        free(paquete);
         return;
     }
 
     int offset = 0;
-
-    // PID
-    memcpy(paquete->buffer->stream + offset, &pid, sizeof(int));
+    memcpy((char*)stream + offset, &pid, sizeof(int));
     offset += sizeof(int);
-
-    // CANTIDAD CARACTERES
-    memcpy(paquete->buffer->stream + offset, &cantidad, sizeof(int));
+    memcpy((char*)stream + offset, &cantidad, sizeof(int));
     offset += sizeof(int);
+    memcpy((char*)stream + offset, buffer, cantidad);
 
-    // BUFFER CON EL INPUT
-    memcpy(paquete->buffer->stream + offset, buffer, cantidad);
-
-    enviar_paquete(socket, paquete);
-    eliminar_paquete(paquete);
+    enviar_y_eliminar_paquete(socket, OP_STDIN_RESPONSE, stream, size);
 }
 
 void atender_stdin(int fd_conexion, t_paquete *solicitud_kernel_scheduler) {

@@ -67,17 +67,11 @@ t_stdout *deserializar_paquete_stdout(t_buffer *buffer)
 void enviar_fin_io(int socket, uint32_t pid)
 {
     void *stream = malloc(sizeof(uint32_t));
+    if (stream == NULL) {
+        log_error(logger, "No se pudo reservar memoria para enviar OP_STDOUT_END");
+        return;
+    }
     memcpy(stream, &pid, sizeof(uint32_t));
 
-    t_buffer *buffer = malloc(sizeof(t_buffer));
-    buffer->size = sizeof(uint32_t);
-    buffer->stream = stream;
-
-    t_paquete *paquete = malloc(sizeof(t_paquete));
-    paquete->codigo_operacion = OP_STDOUT_END;
-    paquete->buffer = buffer;
-
-    enviar_paquete(socket, paquete);
-
-    eliminar_paquete(paquete);
+    enviar_y_eliminar_paquete(socket, OP_STDOUT_END, stream, sizeof(uint32_t));
 }

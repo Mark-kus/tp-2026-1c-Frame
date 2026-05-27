@@ -9,17 +9,16 @@ char *fetch(int fd_memoria, uint32_t pid, uint32_t pc) {
     log_info(logger, "## PID: %u - FETCH - Program Counter: %u", pid, pc);
 
     // Construir request: [uint32_t PID][uint32_t PC]
-    t_paquete *paquete = malloc(sizeof(t_paquete));
-    paquete->codigo_operacion = OP_PSEUDOCODE_READ;
-    paquete->buffer = malloc(sizeof(t_buffer));
-    paquete->buffer->size = sizeof(uint32_t) * 2;
-    paquete->buffer->stream = malloc(paquete->buffer->size);
+    uint32_t size = sizeof(uint32_t) * 2;
+    void *stream = malloc(size);
+    if (stream == NULL) {
+        log_error(logger, "## PID: %u - Error allocando stream para FETCH", pid);
+        return NULL;
+    }
+    memcpy(stream, &pid, sizeof(uint32_t));
+    memcpy((char *)stream + sizeof(uint32_t), &pc, sizeof(uint32_t));
 
-    memcpy(paquete->buffer->stream, &pid, sizeof(uint32_t));
-    memcpy((char *)paquete->buffer->stream + sizeof(uint32_t), &pc, sizeof(uint32_t));
-
-    int resultado = enviar_paquete(fd_memoria, paquete);
-    eliminar_paquete(paquete);
+    int resultado = enviar_y_eliminar_paquete(fd_memoria, OP_PSEUDOCODE_READ, stream, size);
 
     if (resultado == -1) {
         log_error(logger, "## PID: %u - Error al enviar pedido de FETCH al Kernel Memory", pid);

@@ -154,3 +154,36 @@ void eliminar_paquete(t_paquete *paquete)
 
     free(paquete);
 }
+
+// Helpers de conveniencia
+t_paquete *crear_paquete_con_stream(op_code codigo_operacion, void *stream, uint32_t size)
+{
+    t_paquete *paquete = crear_paquete(codigo_operacion);
+    if (paquete == NULL)
+    {
+        return NULL;
+    }
+
+    paquete->buffer->size = size;
+    paquete->buffer->stream = stream;
+
+    return paquete;
+}
+
+int enviar_y_eliminar_paquete(int socket, op_code codigo_operacion, void *stream, uint32_t size)
+{
+    t_paquete *paquete = crear_paquete_con_stream(codigo_operacion, stream, size);
+    if (paquete == NULL)
+    {
+        log_error(logger, "No se pudo crear paquete para enviar op=%d size=%u", codigo_operacion, size);
+        if (stream)
+            free(stream);
+        return -1;
+    }
+
+    int res = enviar_paquete(socket, paquete);
+
+    eliminar_paquete(paquete);
+
+    return res;
+}

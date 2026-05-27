@@ -113,23 +113,19 @@ void enviar_proceso_a_ejecutar(int fd_conexion_cpu, t_PCB *pcb)
     if (proceso_a_ejecutar == NULL)
         return;
 
-    proceso_a_ejecutar->buffer->size = sizeof(uint32_t);
-    proceso_a_ejecutar->buffer->stream = malloc(sizeof(uint32_t));
-
-    if (proceso_a_ejecutar->buffer->stream == NULL)
+    uint32_t size = sizeof(uint32_t);
+    void *stream = malloc(size);
+    if (stream == NULL)
     {
         eliminar_paquete(proceso_a_ejecutar);
         return;
     }
+    memcpy(stream, &pcb->PID, sizeof(uint32_t));
 
-    memcpy(proceso_a_ejecutar->buffer->stream, &pcb->PID, sizeof(uint32_t));
-
-    if (enviar_paquete(fd_conexion_cpu, proceso_a_ejecutar) == -1)
+    if (enviar_y_eliminar_paquete(fd_conexion_cpu, EXECUTE_PROCESS, stream, size) == -1)
     {
         log_error(logger, "Error enviando PID");
     }
-
-    eliminar_paquete(proceso_a_ejecutar);
 
     t_paquete *paquete_respuesta = recibir_paquete_socket(fd_conexion_cpu);
 
@@ -201,26 +197,22 @@ void enviar_interupcion_a_proceso(int fd_conexion_cpu, t_PCB *pcb)
     if (paquete == NULL)
         return;
 
-    paquete->buffer->size = sizeof(uint32_t);
-    paquete->buffer->stream = malloc(sizeof(uint32_t));
-
-    if (paquete->buffer->stream == NULL)
+    uint32_t size = sizeof(uint32_t);
+    void *stream = malloc(size);
+    if (stream == NULL)
     {
         eliminar_paquete(paquete);
         return;
     }
-
     int32_t pid_solicitud = pcb->PID;
-    memcpy(paquete->buffer->stream, &pid_solicitud, sizeof(uint32_t));
+    memcpy(stream, &pid_solicitud, sizeof(uint32_t));
 
-    if (enviar_paquete(fd_conexion_cpu, paquete) == -1)
+    if (enviar_y_eliminar_paquete(fd_conexion_cpu, CHECK_INTERRUPT, stream, size) == -1)
     {
         log_error(logger, "Error enviando PID");
         eliminar_paquete(paquete);
         return;
     }
-
-    eliminar_paquete(paquete);
 
     // Esperar respuesta de interrupción del proceso del CPU
     t_paquete *paquete_respuesta = recibir_paquete_socket(fd_conexion_cpu);

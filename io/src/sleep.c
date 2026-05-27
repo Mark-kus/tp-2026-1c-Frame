@@ -38,17 +38,12 @@ void interfaz_io_sleep(t_sleep *sleep, int socket)
 void avisar_fin_io(int socket, uint32_t pid)
 {
     void *stream_ptr = serializar_mensaje_sleep(pid);
+    if (stream_ptr == NULL) {
+        log_error(logger, "No se pudo serializar mensaje sleep");
+        return;
+    }
 
-    t_buffer *buffer_ptr = malloc(sizeof(t_buffer));
-    buffer_ptr->size = sizeof(uint32_t);
-    buffer_ptr->stream = stream_ptr;
-    t_paquete *paquete_ptr = malloc(sizeof(t_paquete));
-    paquete_ptr->codigo_operacion = OP_SLEEP;
-    paquete_ptr->buffer = buffer_ptr;
-
-    enviar_paquete(socket, paquete_ptr);
-
-    eliminar_paquete(paquete_ptr);
+    enviar_y_eliminar_paquete(socket, OP_SLEEP, stream_ptr, sizeof(uint32_t));
 }
 
 /*------------FUNCIONES AUXILIARES A REVISAR----------- */

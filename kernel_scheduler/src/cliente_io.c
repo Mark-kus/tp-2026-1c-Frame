@@ -7,18 +7,16 @@ static void solicitar_stdin(int fd_conexion, int pid, int cantidad_a_leer)
     peticion.pid = pid;
     peticion.cantidad_a_leer = cantidad_a_leer;
 
-    t_paquete paquete_peticion_stdin;
-    paquete_peticion_stdin.codigo_operacion = OP_STDIN_REQUEST;
-    paquete_peticion_stdin.buffer = malloc(sizeof(t_buffer));
-    paquete_peticion_stdin.buffer->size = sizeof(t_peticion_stdin);
-    paquete_peticion_stdin.buffer->stream = malloc(paquete_peticion_stdin.buffer->size);
-    memcpy(paquete_peticion_stdin.buffer->stream, &peticion, sizeof(t_peticion_stdin));
+    void *stream = malloc(sizeof(t_peticion_stdin));
+    if (stream == NULL)
+    {
+        log_error(logger, "Error al allocar memoria para peticion stdin");
+        close(fd_conexion);
+        return;
+    }
+    memcpy(stream, &peticion, sizeof(t_peticion_stdin));
 
-    int bytes = enviar_paquete(fd_conexion, &paquete_peticion_stdin);
-
-    /* Liberar buffers temporales del paquete de solicitud (no son liberados por enviar_paquete) */
-    free(paquete_peticion_stdin.buffer->stream);
-    free(paquete_peticion_stdin.buffer);
+    int bytes = enviar_y_eliminar_paquete(fd_conexion, OP_STDIN_REQUEST, stream, sizeof(t_peticion_stdin));
 
     if (bytes <= 0)
     {
