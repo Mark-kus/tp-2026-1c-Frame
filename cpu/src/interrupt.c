@@ -1,8 +1,4 @@
 #include "interrupt.h"
-#include <mensajes.h>
-#include <structs.h>
-#include <pthread.h>
-#include <stdlib.h>
 
 sem_t sem_interrupcion;
 

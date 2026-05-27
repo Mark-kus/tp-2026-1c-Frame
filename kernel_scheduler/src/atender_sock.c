@@ -1,6 +1,4 @@
 #include "atender_sock.h"
-#include <stdlib.h>
-#include <conexiones.h>
 
 void *atender_sock(void *fd_conexion_ptr)
 {

@@ -1,10 +1,4 @@
 #include "atender_sock.h"
-#include <stdlib.h>
-#include <string.h>
-#include <commons/string.h>
-#include <conexiones.h>
-#include <mensajes.h>
-#include "gestor_instrucciones.h"
 
 static int enviar_ok_memoria(int fd_conexion)
 {

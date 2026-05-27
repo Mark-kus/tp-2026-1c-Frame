@@ -1,5 +1,4 @@
 #include "largo_plazo.h"
-#include "main.h"
 
 static t_PCB *pcb_create(uint32_t pid, uint32_t prioridad_original, const char *path_instrucciones)
 {

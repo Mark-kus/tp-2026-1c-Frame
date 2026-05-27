@@ -1,5 +1,4 @@
 #include "sleep.h"
-#include "main.h"
 
 t_sleep *deserializar_paquete_sleep(t_buffer *buffer);
 void *serializar_mensaje_sleep(uint32_t pid);

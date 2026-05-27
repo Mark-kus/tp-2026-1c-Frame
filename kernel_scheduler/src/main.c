@@ -1,7 +1,4 @@
 #include "main.h"
-#include "largo_plazo.h"
-#include "mediano_plazo.h"
-#include "corto_plazo.h"
 
 static void *atender_interrupciones(void *server_fd_ptr)
 {

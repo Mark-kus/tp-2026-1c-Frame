@@ -1,5 +1,4 @@
 #include "stdout.h"
-#include "main.h"
 
 t_stdout *deserializar_paquete_stdout(t_buffer *buffer);
 void enviar_fin_io(int socket, uint32_t pid);

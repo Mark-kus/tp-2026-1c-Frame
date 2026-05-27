@@ -16,6 +16,7 @@
 #include <execute.h>
 #include "fetch.h"
 #include "interrupt.h"
+#include "ciclo_de_instruccion.h"
 
 extern t_log *logger;
 

@@ -1,8 +1,4 @@
 #include "mediano_plazo.h"
-#include "main.h"
-
-#include <commons/collections/list.h>
-#include <stdbool.h>
 
 static uint32_t tiempo_suspension_ms = 0;
 static t_list *timers_suspension = NULL;

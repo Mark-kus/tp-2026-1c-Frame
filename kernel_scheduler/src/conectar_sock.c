@@ -1,6 +1,4 @@
 #include "conectar_sock.h"
-#include <stdlib.h>
-#include <conexiones.h>
 
 void *conectar_sock(void *fd_sock_ptr)
 {

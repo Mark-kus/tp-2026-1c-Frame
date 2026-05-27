@@ -14,6 +14,9 @@
 #include <pthread.h>
 #include "conectar_sock.h"
 #include "atender_sock.h"
+#include "largo_plazo.h"
+#include "mediano_plazo.h"
+#include "corto_plazo.h"
 #include "structs.h"
 
 // Modulos

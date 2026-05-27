@@ -5,6 +5,8 @@
 #include "main.h"
 #include "estado_procesos.h"
 #include "structs.h"
+#include <commons/collections/list.h>
+#include <stdbool.h>
 
 // Inicializa la configuración de suspensión
 void suspension_init(t_config *config);

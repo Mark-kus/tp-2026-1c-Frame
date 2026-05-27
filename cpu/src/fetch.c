@@ -1,9 +1,4 @@
 #include "fetch.h"
-#include "main.h"
-#include <mensajes.h>
-#include <structs.h>
-#include <string.h>
-#include <stdlib.h>
 
 char *fetch(int fd_memoria, uint32_t pid, uint32_t pc) {
     log_info(logger, "## PID: %u - FETCH - Program Counter: %u", pid, pc);

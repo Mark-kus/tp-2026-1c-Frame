@@ -2,6 +2,11 @@
 #define FETCH_H
 
 #include <stdint.h>
+#include <commons/log.h>
+#include <mensajes.h>
+#include <structs.h>
+
+extern t_log *logger;
 
 /**
  * Solicita al Kernel Memory la instrucción en la posición `pc` del proceso `pid`.

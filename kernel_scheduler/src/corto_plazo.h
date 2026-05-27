@@ -5,6 +5,7 @@
 #include <commons/config.h>
 #include <commons/log.h>
 #include <pthread.h>
+#include <stdbool.h>
 
 #include "estado_procesos.h"
 #include "mensajes.h"

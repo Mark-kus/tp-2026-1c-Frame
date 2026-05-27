@@ -1,5 +1,4 @@
 #include "main.h"
-#include "gestor_instrucciones.h"
 
 // Definir logger como variable global
 t_log *logger;
