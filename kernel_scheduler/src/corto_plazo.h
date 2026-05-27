@@ -11,6 +11,8 @@
 #include "mensajes.h"
 #include "structs.h"
 
+extern t_log *logger;
+
 /* =========================
 STRUCTS
 ========================= */

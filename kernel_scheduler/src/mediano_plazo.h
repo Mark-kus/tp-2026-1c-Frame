@@ -2,11 +2,13 @@
 #define MEDIANO_PLAZO_H_
 
 // Incluir aquí todas las dependencias que usa el módulo
-#include "main.h"
+#include <commons/config.h>
 #include "estado_procesos.h"
 #include "structs.h"
 #include <commons/collections/list.h>
 #include <stdbool.h>
+
+extern t_log *logger;
 
 // Inicializa la configuración de suspensión
 void suspension_init(t_config *config);
