@@ -35,7 +35,7 @@ int main(int argc, char *argv[])
     if (argc < 3)
     {
         fprintf(stderr, "Uso: %s <path_archivo_config> <path_proceso_inicial>\n", argv[0]);
-        return EXIT_FAILURE;
+        abort();
     }
 
     char *path_config = argv[1];
@@ -44,7 +44,7 @@ int main(int argc, char *argv[])
     if (config == NULL)
     {
         fprintf(stderr, "No se pudo cargar el archivo de configuración: %s\n", path_config);
-        return EXIT_FAILURE;
+        abort();
     }
 
     char *log_level = config_get_required(config, "LOG_LEVEL");
@@ -53,7 +53,7 @@ int main(int argc, char *argv[])
     if (logger == NULL)
     {
         config_destroy(config);
-        return EXIT_FAILURE;
+        abort();
     }
 
     // INICIALIZAR PLANIFICADOR
@@ -83,7 +83,7 @@ planificador = malloc(sizeof(t_planificador));
         log_error(logger, "No se pudo conectar a Kernel Memory");
         config_destroy(config);
         log_destroy(logger);
-        return EXIT_FAILURE;
+        abort();
     }
 
     // 2. Hacer handshake INMEDIATO
@@ -94,7 +94,7 @@ planificador = malloc(sizeof(t_planificador));
         close(conexion);
         config_destroy(config);
         log_destroy(logger);
-        return EXIT_FAILURE;
+        abort();
     }
 
     *fd_mem = conexion;
@@ -105,7 +105,7 @@ planificador = malloc(sizeof(t_planificador));
         close(conexion);
         config_destroy(config);
         log_destroy(logger);
-        return EXIT_FAILURE;
+        abort();
     }
     pthread_detach(hilo_memoria);
 
@@ -116,7 +116,7 @@ planificador = malloc(sizeof(t_planificador));
         close(conexion);
         config_destroy(config);
         log_destroy(logger);
-        return EXIT_FAILURE;
+        abort();
     }
 
     // Inicializar módulo de largo plazo y crear proceso inicial (PID 0)

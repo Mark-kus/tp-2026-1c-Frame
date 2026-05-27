@@ -8,7 +8,7 @@ int main(int argc, char *argv[])
     if (argc < 3)
     {
         fprintf(stderr, "Uso: %s <path_archivo_config> <tamano>\n", argv[0]);
-        return EXIT_FAILURE;
+        abort();
     }
 
     char *path_config = argv[1];
@@ -18,7 +18,7 @@ int main(int argc, char *argv[])
     if (config == NULL)
     {
         fprintf(stderr, "No se pudo cargar el archivo de configuración: %s\n", path_config);
-        return EXIT_FAILURE;
+        abort();
     }
 
     char *log_level = config_get_required(config, "LOG_LEVEL");
@@ -27,7 +27,7 @@ int main(int argc, char *argv[])
     if (logger == NULL)
     {
         config_destroy(config);
-        return EXIT_FAILURE;
+        abort();
     }
 
     char *puerto_escucha = config_get_required(config, "PORT_MEMORY_STICK");
@@ -37,7 +37,7 @@ int main(int argc, char *argv[])
         log_error(logger, "Error al iniciar servidor");
         log_destroy(logger);
         config_destroy(config);
-        return EXIT_FAILURE;
+        abort();
     }
     else
     {

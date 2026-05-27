@@ -8,7 +8,7 @@ int main(int argc, char *argv[])
     if (argc < 3)
     {
         fprintf(stderr, "Uso: %s <path_archivo_config> <id_cpu>\n", argv[0]);
-        return EXIT_FAILURE;
+        abort();
     }
 
     char *path_config = argv[1];
@@ -71,7 +71,7 @@ int main(int argc, char *argv[])
         close(fd_scheduler_int);
         close(fd_memory);
         close(fd_stick);
-        return EXIT_FAILURE;
+        abort();
     }
 
     if (realizar_handshake_cliente(fd_scheduler_int) == -1)
@@ -80,7 +80,7 @@ int main(int argc, char *argv[])
         close(fd_scheduler_int);
         close(fd_memory);
         close(fd_stick);
-        return EXIT_FAILURE;
+        abort();
     }
 
     if (realizar_handshake_cliente(fd_memory) == -1)
@@ -89,7 +89,7 @@ int main(int argc, char *argv[])
         close(fd_scheduler_int);
         close(fd_memory);
         close(fd_stick);
-        return EXIT_FAILURE;
+        abort();
     }
 
     if (realizar_handshake_cliente(fd_stick) == -1)
@@ -98,7 +98,7 @@ int main(int argc, char *argv[])
         close(fd_scheduler_int);
         close(fd_memory);
         close(fd_stick);
-        return EXIT_FAILURE;
+        abort();
     }
 
     // Hilo dedicado a escuchar interrupciones del Scheduler

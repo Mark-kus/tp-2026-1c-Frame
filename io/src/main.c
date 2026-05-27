@@ -24,14 +24,14 @@ int main(int argc, char *argv[])
 {
     if (argc < 3){
         fprintf(stderr, "Uso: %s <config> <tipo>\n", argv[0]);
-        return EXIT_FAILURE;
+        abort();
     }
 
     if (strcmp(argv[2], "STDIN") != 0 &&
         strcmp(argv[2], "STDOUT") != 0 &&
         strcmp(argv[2], "SLEEP") != 0){
         fprintf(stderr, "Tipo inválido\n");
-        return EXIT_FAILURE;
+        abort();
     }
 
     char *path_config = argv[1];
@@ -52,7 +52,7 @@ int main(int argc, char *argv[])
         log_error(logger, "No se pudo establecer la conexión con Kernel Scheduler");
         log_destroy(logger);
         config_destroy(configuracion);
-        return EXIT_FAILURE;
+        abort();
     }
 
     while (1) {
@@ -70,7 +70,7 @@ int main(int argc, char *argv[])
                 close(conexion_io);
                 log_destroy(logger);
                 config_destroy(configuracion);
-                return EXIT_FAILURE;
+                abort();
             }
 
             if (strcmp(tipo_interfaz, "STDOUT") == 0 && solicitud->codigo_operacion == OP_STDOUT_WRITE){
@@ -89,7 +89,7 @@ int main(int argc, char *argv[])
             close(conexion_io);
             log_destroy(logger);
             config_destroy(configuracion);
-            return EXIT_FAILURE;
+            abort();
         }
     }
 

@@ -23,7 +23,7 @@ char* planificador_de_enum_a_string(t_algoritmo_planificacion codigo)
     case CMN:
         return "CMN";
     default:
-        return "DESCONOCIDO";
+        return NULL;
     }
 }
 
@@ -119,7 +119,7 @@ t_planificador inicializar_planificador(t_config *config)
             return inicializar_cmn(config);
 
         default:
-            log_error(logger,"Algoritmo desconocido");
+                log_error(logger,"Algoritmo inválido");
             abort();
     }
 }
@@ -191,7 +191,7 @@ void desalojar_proceso(t_PCB *pcb)
         break;
 
     default:
-        log_error(logger, "Algoritmo desconocido en función desalojar_proceso");
+            log_error(logger, "Algoritmo inválido en función desalojar_proceso");
         break;
     }
 
