@@ -2,6 +2,8 @@
 #define MEDIANO_PLAZO_H_
 
 // Incluir aquí todas las dependencias que usa el módulo
+#include <pthread.h>
+#include <unistd.h>
 #include <commons/config.h>
 #include "estado_procesos.h"
 #include "structs.h"
