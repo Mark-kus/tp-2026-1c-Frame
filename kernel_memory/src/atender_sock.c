@@ -2,42 +2,30 @@
 
 static int enviar_ok_memoria(int fd_conexion)
 {
-    t_paquete paquete_respuesta;
-    t_buffer buffer_respuesta;
-    int resultado = 0;
+    int *resultado = malloc(sizeof(int));
 
-    paquete_respuesta.codigo_operacion = OP_OK;
-    paquete_respuesta.buffer = &buffer_respuesta;
-    paquete_respuesta.buffer->size = sizeof(int);
-    paquete_respuesta.buffer->stream = &resultado;
+    if (resultado == NULL)
+    {
+        return -1;
+    }
 
-    return enviar_paquete(fd_conexion, &paquete_respuesta);
+    *resultado = 0;
+
+    return enviar_y_eliminar_paquete(fd_conexion, OP_OK, resultado, sizeof(int));
 }
 
-static int enviar_instruccion_memoria(int fd_conexion, uint32_t pid, uint32_t pc, const char *instruccion)
+static int enviar_instruccion_memoria(int fd_conexion, uint32_t pid, uint32_t pc, char *instruccion)
 {
-    t_paquete paquete_respuesta;
-    t_buffer buffer_respuesta;
     char *instruccion_a_enviar = NULL;
 
-    if (instruccion != NULL)
+    char *instruccion_origen = (instruccion != NULL) ? instruccion : "";
+
+    instruccion_a_enviar = string_duplicate(instruccion_origen);
+    if (instruccion_a_enviar == NULL)
     {
-        instruccion_a_enviar = string_duplicate(instruccion);
-        if (instruccion_a_enviar == NULL)
-        {
-            return -1;
-        }
-    }
-    else
-    {
-        instruccion_a_enviar = string_duplicate("");
-        if (instruccion_a_enviar == NULL)
-        {
-            return -1;
-        }
+        return -1;
     }
 
-    paquete_respuesta.codigo_operacion = OP_OK;
     uint32_t size = (uint32_t)(strlen(instruccion_a_enviar) + 1);
 
     log_info(logger, "PID: %u - Obtener instrucción: %u - Instrucción: %s",
