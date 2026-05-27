@@ -73,7 +73,6 @@ int main(int argc, char *argv[])
         pthread_detach(thread);
     }
 
-    // Nunca llega acá, pero por prolijidad:
     close(fd_escucha);
     config_destroy(config);
     log_destroy(logger);

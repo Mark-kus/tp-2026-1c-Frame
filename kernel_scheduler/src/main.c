@@ -14,12 +14,12 @@ static void *atender_interrupciones(void *server_fd_ptr)
         if (cliente_fd == -1)
             continue;
 
-        if (procesar_handshake_servidor(cliente_fd) == -1) {
+        if (procesar_handshake_servidor(cliente_fd) == -1)
+        {
             log_error(logger, "Handshake de interrupciones fallido; cerrando cliente_fd");
             close(cliente_fd);
             continue;
         }
-        // Mantiene la conexión abierta — el compañero implementará el envío de OP_INTERRUPCION acá
     }
 
     return NULL;
@@ -27,8 +27,8 @@ static void *atender_interrupciones(void *server_fd_ptr)
 
 // Definir logger como variable global
 t_log *logger;
-t_planificador* planificador;
-t_list* listado_cpus;
+t_planificador *planificador;
+t_list *listado_cpus;
 
 int main(int argc, char *argv[])
 {
@@ -57,11 +57,11 @@ int main(int argc, char *argv[])
     }
 
     // INICIALIZAR PLANIFICADOR
-iniciar_cpus();
+    iniciar_cpus();
 
-planificador = malloc(sizeof(t_planificador));
+    planificador = malloc(sizeof(t_planificador));
 
-*planificador = inicializar_planificador(config);
+    *planificador = inicializar_planificador(config);
 
     // Leo los valores del config y los guardamos en nuestras vars
     char *ip_kernel_memory = config_get_required(config, "IP_KERNEL_MEMORY");

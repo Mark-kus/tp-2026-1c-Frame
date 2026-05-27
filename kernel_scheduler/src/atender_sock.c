@@ -14,7 +14,5 @@ void *atender_sock(void *fd_conexion_ptr)
         return NULL;
     }
 
-    // close(fd_conexion); REMOVIDO - porque corta la ejecucion de solicitar_stdin
-
     return NULL;
 }
