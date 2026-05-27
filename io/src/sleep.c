@@ -2,6 +2,8 @@
 
 t_sleep *deserializar_paquete_sleep(t_buffer *buffer);
 void *serializar_mensaje_sleep(uint32_t pid);
+void interfaz_io_sleep(t_sleep *sleep, int socket);
+void avisar_fin_io(int socket, uint32_t pid);
 
 void atender_sleep(int conexion, t_paquete *paquete)
 {
