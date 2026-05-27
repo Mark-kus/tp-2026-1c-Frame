@@ -44,10 +44,10 @@ static void solicitar_stdin(int fd_conexion, int pid, int cantidad_a_leer)
 
     int offset = 0;
 
-    int pid;
+    int pid_recibido;
     int cantidad;
 
-    memcpy(&pid, (char *)paquete_respuesta->buffer->stream + offset, sizeof(int));
+    memcpy(&pid_recibido, (char *)paquete_respuesta->buffer->stream + offset, sizeof(int));
     offset += sizeof(int);
 
     memcpy(&cantidad, (char *)paquete_respuesta->buffer->stream + offset, sizeof(int));
@@ -73,7 +73,7 @@ static void solicitar_stdin(int fd_conexion, int pid, int cantidad_a_leer)
     memcpy(mensaje, (char *)paquete_respuesta->buffer->stream + offset, cantidad);
     mensaje[cantidad] = '\0';
 
-    log_info(logger, "## PID: %d - Mensaje recibido: %s", pid, mensaje);
+    log_info(logger, "## PID: %d - Mensaje recibido: %s", pid_recibido, mensaje);
 
     free(mensaje);
     eliminar_paquete(paquete_respuesta);

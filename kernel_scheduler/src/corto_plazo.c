@@ -67,13 +67,10 @@ t_planificador inicializar_cmn(t_config *config)
     t_planificador planificador;
 
     char **queues_algorithms = config_get_array_value(config, "QUEUES_ALGORITHMS");
-    char **quantum_per_level = config_get_array_value(config, "QUANTUM_PER_LEVEL");
-    bool queue_preemption = string_equals_ignore_case(
-        config_get_string_value(config, "QUEUE_PREEMPTION"), "TRUE");
-
-    int cantidad_colas = cantidad_elementos(queues_algorithms);
 
     planificador.algoritmo_actual = CMN;
+
+    (void)queues_algorithms;
 
     return planificador;
 }
@@ -442,6 +439,10 @@ void *loop_escuchar_cpu(void *arg)
         case CHECK_INTERRUPT:
             cambiar_estado(pcb, LISTO);
             liberar_cpu(cpu);
+            break;
+
+        default:
+            log_error(logger, "Opcode de CPU no soportado: %d", p->codigo_operacion);
             break;
         }
 
