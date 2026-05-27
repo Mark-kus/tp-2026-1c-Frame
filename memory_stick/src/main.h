@@ -11,4 +11,6 @@
 #include <conexiones.h>
 #include "atender_sock.h"
 
+extern t_log *logger;
+
 #endif

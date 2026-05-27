@@ -12,9 +12,6 @@
 // Crea un proceso y lo registra en NEW
 t_PCB *crear_proceso(uint32_t pid, uint32_t prioridad_original, const char *path_instrucciones);
 
-// Libera la memoria de un PCB creado por largo plazo
-void largo_plazo_destruir_proceso(t_PCB *pcb);
-
 // Ingresa un proceso desde NEW a READY y lo agrega a la cola de READY
 void pasar_nuevo_a_listo(t_PCB *pcb);
 

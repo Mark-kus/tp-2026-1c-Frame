@@ -70,7 +70,7 @@ static void *rutina_timer_suspension(void *arg)
     return NULL;
 }
 
-void suspension_init(t_config *config)
+void mediano_plazo_init(t_config *config)
 {
     if (config == NULL)
     {

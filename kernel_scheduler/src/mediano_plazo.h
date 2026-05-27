@@ -13,7 +13,7 @@
 extern t_log *logger;
 
 // Inicializa la configuración de suspensión
-void suspension_init(t_config *config);
+void mediano_plazo_init(t_config *config);
 
 // Crea un timer de suspensión para el PCB y lo registra por PID
 void crear_timer_suspension(t_PCB *pcb);
