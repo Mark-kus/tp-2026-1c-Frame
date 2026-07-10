@@ -16,6 +16,37 @@ static uint32_t parsear_tamanio(const char *tamanio_str)
     return (uint32_t)valor;
 }
 
+// TODO: Reemplazar esta función dentro de la que existe en utils cuando se decida migrar todos los módulos a este formato
+
+int realizar_handshake_cliente(int socket_fd, role_code rol)
+{
+    ssize_t bytes;
+    int32_t result;
+
+    bytes = send(socket_fd, &rol, sizeof(role_code), 0);
+    if (bytes <= 0)
+    {
+        log_error(logger, "Error al enviar handshake al servidor");
+        return -1;
+    }
+
+    bytes = recv(socket_fd, &result, sizeof(int32_t), MSG_WAITALL);
+    if (bytes <= 0)
+    {
+        log_error(logger, "Error al recibir respuesta de handshake del servidor (broken pipe)");
+        return -1;
+    }
+
+    if (result == 0)
+    {
+        log_info(logger, "Handshake exitoso con servidor");
+        return 0;
+    }
+
+    log_error(logger, "Error en el handshake con servidor");
+    return -1;
+}
+
 int main(int argc, char *argv[])
 {
     if (argc != 3)
@@ -91,7 +122,7 @@ int main(int argc, char *argv[])
 
     log_info(logger, "## Conectado a Kernel Memory");
 
-    if (realizar_handshake_cliente(fd_kernel_memory) == -1)
+    if (realizar_handshake_cliente(fd_kernel_memory, ROLE_MEMORY_STICK) == -1)
     {
         log_error(logger, "Handshake fallido con Kernel Memory");
         close(fd_kernel_memory);

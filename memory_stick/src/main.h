@@ -16,4 +16,6 @@
 
 extern t_log *logger;
 
+int realizar_handshake_cliente(int socket_fd, role_code rol);
+
 #endif

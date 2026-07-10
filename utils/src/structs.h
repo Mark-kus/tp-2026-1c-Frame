@@ -117,6 +117,22 @@ typedef enum
 } op_code;
 
 /**
+ * Códigos de rol (identificación entre módulos)
+ */
+typedef enum
+{
+    ROLE_CPU,
+    ROLE_CPU_INTERRUPT,
+    ROLE_KERNEL_MEMORY,
+    ROLE_MEMORY_STICK,
+    ROLE_SCHEDULER,
+    ROLE_SWAP,
+    ROLE_IO_STDIN,
+    ROLE_IO_STDOUT,
+    ROLE_IO_SLEEP,
+} role_code;
+
+/**
  * Estructura basica de un buffer
  */
 typedef struct
