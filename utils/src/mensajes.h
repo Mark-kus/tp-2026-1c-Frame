@@ -22,5 +22,11 @@ t_paquete* recibir_paquete_socket(int socket);
 int enviar_paquete(int socket, t_paquete* paquete);
 void eliminar_paquete(t_paquete* paquete);
 
+// Helpers de conveniencia
+// Crea un paquete que toma ownership de `stream` (no copia el stream)
+t_paquete* crear_paquete_con_stream(op_code codigo_operacion, void* stream, uint32_t size);
+// Crea, envía y elimina un paquete; toma ownership de `stream` (lo liberará)
+int enviar_y_eliminar_paquete(int socket, op_code codigo_operacion, void* stream, uint32_t size);
+
 
 #endif

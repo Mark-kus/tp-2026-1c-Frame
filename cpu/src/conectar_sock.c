@@ -8,7 +8,12 @@ void *conectar_sock(void *fd_sock_ptr)
 
     log_info(logger, "## Conectado a servidor");
 
-    realizar_handshake_cliente(fd_sock);
+    if (realizar_handshake_cliente(fd_sock) == -1) {
+        log_error(logger, "Handshake fallido con servidor");
+        close(fd_sock);
+        free(fd_sock_ptr);
+        return NULL;
+    }
 
     close(fd_sock);
     free(fd_sock_ptr);

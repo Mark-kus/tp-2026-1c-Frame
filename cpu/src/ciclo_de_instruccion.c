@@ -1,9 +1,4 @@
 #include "ciclo_de_instruccion.h"
-#include "fetch.h"
-#include "decode.h"
-#include "execute.h"
-#include "main.h"
-#include <stdlib.h>
 
 static int es_syscall(t_instruccion tipo)
 {

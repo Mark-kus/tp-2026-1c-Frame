@@ -1,7 +1,4 @@
 #include "main.h"
-#include "largo_plazo.h"
-#include "mediano_plazo.h"
-#include "corto_plazo.h"
 
 static void *atender_interrupciones(void *server_fd_ptr)
 {
@@ -14,8 +11,12 @@ static void *atender_interrupciones(void *server_fd_ptr)
         if (cliente_fd == -1)
             continue;
 
-        procesar_handshake_servidor(cliente_fd);
-        // Mantiene la conexión abierta — el compañero implementará el envío de OP_INTERRUPCION acá
+        if (procesar_handshake_servidor(cliente_fd) == -1)
+        {
+            log_error(logger, "Handshake de interrupciones fallido; cerrando cliente_fd");
+            close(cliente_fd);
+            continue;
+        }
     }
 
     return NULL;
@@ -23,15 +24,15 @@ static void *atender_interrupciones(void *server_fd_ptr)
 
 // Definir logger como variable global
 t_log *logger;
-t_planificador* planificador;
-t_list* listado_cpus;
+t_planificador *planificador;
+t_list *listado_cpus;
 
 int main(int argc, char *argv[])
 {
     if (argc < 3)
     {
         fprintf(stderr, "Uso: %s <path_archivo_config> <path_proceso_inicial>\n", argv[0]);
-        return EXIT_FAILURE;
+        abort();
     }
 
     char *path_config = argv[1];
@@ -40,7 +41,7 @@ int main(int argc, char *argv[])
     if (config == NULL)
     {
         fprintf(stderr, "No se pudo cargar el archivo de configuración: %s\n", path_config);
-        return EXIT_FAILURE;
+        abort();
     }
 
     char *log_level = config_get_required(config, "LOG_LEVEL");
@@ -49,15 +50,15 @@ int main(int argc, char *argv[])
     if (logger == NULL)
     {
         config_destroy(config);
-        return EXIT_FAILURE;
+        abort();
     }
 
     // INICIALIZAR PLANIFICADOR
-iniciar_cpus();
+    iniciar_cpus();
 
-planificador = malloc(sizeof(t_planificador));
+    planificador = malloc(sizeof(t_planificador));
 
-*planificador = inicializar_planificador(config);
+    *planificador = inicializar_planificador(config);
 
     // Leo los valores del config y los guardamos en nuestras vars
     char *ip_kernel_memory = config_get_required(config, "IP_KERNEL_MEMORY");
@@ -70,7 +71,7 @@ planificador = malloc(sizeof(t_planificador));
     log_info(logger, "%s", port_kernel_memory);
     log_info(logger, "Puerto escucha: %s", port_kernel_scheduler);
 
-    suspension_init(config);
+    mediano_plazo_init(config);
 
     // 1. Conectar a memory
     int conexion = crear_conexion(ip_kernel_memory, port_kernel_memory);
@@ -79,7 +80,7 @@ planificador = malloc(sizeof(t_planificador));
         log_error(logger, "No se pudo conectar a Kernel Memory");
         config_destroy(config);
         log_destroy(logger);
-        return EXIT_FAILURE;
+        abort();
     }
 
     // 2. Hacer handshake INMEDIATO
@@ -90,7 +91,7 @@ planificador = malloc(sizeof(t_planificador));
         close(conexion);
         config_destroy(config);
         log_destroy(logger);
-        return EXIT_FAILURE;
+        abort();
     }
 
     *fd_mem = conexion;
@@ -101,7 +102,7 @@ planificador = malloc(sizeof(t_planificador));
         close(conexion);
         config_destroy(config);
         log_destroy(logger);
-        return EXIT_FAILURE;
+        abort();
     }
     pthread_detach(hilo_memoria);
 
@@ -112,7 +113,7 @@ planificador = malloc(sizeof(t_planificador));
         close(conexion);
         config_destroy(config);
         log_destroy(logger);
-        return EXIT_FAILURE;
+        abort();
     }
 
     // Inicializar módulo de largo plazo y crear proceso inicial (PID 0)

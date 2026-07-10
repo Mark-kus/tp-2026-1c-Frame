@@ -1,5 +1,4 @@
 #include "main.h"
-#include "gestor_instrucciones.h"
 
 // Definir logger como variable global
 t_log *logger;
@@ -9,7 +8,7 @@ int main(int argc, char *argv[])
     if (argc < 2)
     {
         fprintf(stderr, "Uso: %s <path_archivo_config>\n", argv[0]);
-        return EXIT_FAILURE;
+        abort();
     }
 
     char *path_config = argv[1];
@@ -18,7 +17,7 @@ int main(int argc, char *argv[])
     if (config == NULL)
     {
         fprintf(stderr, "No se pudo cargar el archivo de configuración: %s\n", path_config);
-        return EXIT_FAILURE;
+        abort();
     }
 
     char *log_level = config_get_required(config, "LOG_LEVEL");
@@ -28,7 +27,7 @@ int main(int argc, char *argv[])
     if (logger == NULL)
     {
         config_destroy(config);
-        return EXIT_FAILURE;
+        abort();
     }
 
     gestor_instrucciones_init(scripts_basepath);
@@ -43,7 +42,7 @@ int main(int argc, char *argv[])
         config_destroy(config);
         log_destroy(logger);
         logger = NULL;
-        return EXIT_FAILURE;
+        abort();
     }
     else
     {
@@ -72,6 +71,7 @@ int main(int argc, char *argv[])
                            atender_sock,
                            fd_conexion_ptr) != 0)
         {
+            close(*fd_conexion_ptr);
             free(fd_conexion_ptr);
             continue;
         }

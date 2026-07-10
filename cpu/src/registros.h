@@ -4,7 +4,9 @@
 #include <structs.h>
 #include <stdint.h>
 #include <decode.h>
-#include <main.h> //para tener el logger.
+#include <commons/log.h>
+
+extern t_log *logger;
 
 uint8_t *obtener_registro_8(char *nombre, t_PCB *pcb);
 uint32_t *obtener_registro_32(char *nombre, t_PCB *pcb);

@@ -9,5 +9,10 @@
 #include <conexiones.h>
 #include <handshake_io.h>
 #include <stdin.h>
+#include <stdout.h>
+#include <sleep.h>
+
+extern t_log *logger;
+extern t_config *config;
 
 #endif

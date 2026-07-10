@@ -1,5 +1,4 @@
 #include "main.h"
-#include "ciclo_de_instruccion.h"
 
 t_log *logger;
 
@@ -8,7 +7,7 @@ int main(int argc, char *argv[])
     if (argc < 3)
     {
         fprintf(stderr, "Uso: %s <path_archivo_config> <id_cpu>\n", argv[0]);
-        return EXIT_FAILURE;
+        abort();
     }
 
     char *path_config = argv[1];
@@ -65,10 +64,41 @@ int main(int argc, char *argv[])
     }
 
     // Handshakes — las conexiones quedan abiertas para el ciclo de instrucción
-    realizar_handshake_cliente(fd_scheduler);
-    realizar_handshake_cliente(fd_scheduler_int);
-    realizar_handshake_cliente(fd_memory);
-    realizar_handshake_cliente(fd_stick);
+    if (realizar_handshake_cliente(fd_scheduler) == -1)
+    {
+        close(fd_scheduler);
+        close(fd_scheduler_int);
+        close(fd_memory);
+        close(fd_stick);
+        abort();
+    }
+
+    if (realizar_handshake_cliente(fd_scheduler_int) == -1)
+    {
+        close(fd_scheduler);
+        close(fd_scheduler_int);
+        close(fd_memory);
+        close(fd_stick);
+        abort();
+    }
+
+    if (realizar_handshake_cliente(fd_memory) == -1)
+    {
+        close(fd_scheduler);
+        close(fd_scheduler_int);
+        close(fd_memory);
+        close(fd_stick);
+        abort();
+    }
+
+    if (realizar_handshake_cliente(fd_stick) == -1)
+    {
+        close(fd_scheduler);
+        close(fd_scheduler_int);
+        close(fd_memory);
+        close(fd_stick);
+        abort();
+    }
 
     // Hilo dedicado a escuchar interrupciones del Scheduler
     iniciar_listener_interrupciones(fd_scheduler_int);

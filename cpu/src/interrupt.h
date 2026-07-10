@@ -3,6 +3,11 @@
 
 #include <semaphore.h>
 #include <commons/log.h>
+#include <pthread.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <mensajes.h>
+#include <structs.h>
 
 extern t_log *logger;
 

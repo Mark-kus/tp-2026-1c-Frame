@@ -1,30 +1,29 @@
 #include "stdin.h"
 
 void enviar_stdin_al_scheduler(int socket, int pid, char* buffer, int cantidad) {
-    t_paquete* paquete = malloc(sizeof(t_paquete));
-    paquete->codigo_operacion = OP_STDIN_RESPONSE;
-    paquete->buffer = malloc(sizeof(t_buffer));
-    paquete->buffer->size = sizeof(int) * 2 + cantidad;
-    paquete->buffer->stream = malloc(paquete->buffer->size);
+    uint32_t size = sizeof(int) * 2 + (uint32_t)cantidad;
+    void *stream = malloc(size);
+    if (stream == NULL) {
+        log_error(logger, "Error al allocar memoria para el stream de IO");
+        return;
+    }
 
     int offset = 0;
-
-    // PID
-    memcpy(paquete->buffer->stream + offset, &pid, sizeof(int));
+    memcpy((char*)stream + offset, &pid, sizeof(int));
     offset += sizeof(int);
-
-    // CANTIDAD CARACTERES
-    memcpy(paquete->buffer->stream + offset, &cantidad, sizeof(int));
+    memcpy((char*)stream + offset, &cantidad, sizeof(int));
     offset += sizeof(int);
+    memcpy((char*)stream + offset, buffer, cantidad);
 
-    // BUFFER CON EL INPUT
-    memcpy(paquete->buffer->stream + offset, buffer, cantidad);
-
-    enviar_paquete(socket, paquete);
-    eliminar_paquete(paquete);
+    enviar_y_eliminar_paquete(socket, OP_STDIN_RESPONSE, stream, size);
 }
 
 void atender_stdin(int fd_conexion, t_paquete *solicitud_kernel_scheduler) {
+    if (solicitud_kernel_scheduler == NULL || solicitud_kernel_scheduler->buffer == NULL || solicitud_kernel_scheduler->buffer->stream == NULL || solicitud_kernel_scheduler->buffer->size < sizeof(t_peticion_stdin)){
+        log_error(logger, "Solicitud STDIN invalida o truncada");
+        return;
+    }
+
     t_peticion_stdin peticion;
     memcpy(&peticion, solicitud_kernel_scheduler->buffer->stream, sizeof(t_peticion_stdin));
 
@@ -35,12 +34,14 @@ void atender_stdin(int fd_conexion, t_paquete *solicitud_kernel_scheduler) {
     if (!input) {
         perror("malloc");
         log_error(logger, "Error al allocar memoria para input de IO");
+        return;
     }
     
     log_info(logger, "PID: %d - Ingrese %d caracteres:", pid, cantidad_a_leer);
     //Copiar el input a un buffer del tamaño solicitado (con recorte o padding con \0)
     if (fgets(input, cantidad_a_leer + 1, stdin) == NULL) {
         free(input);
+        return;
     }
 
     // Eliminar el '\n' si existe
@@ -51,6 +52,7 @@ void atender_stdin(int fd_conexion, t_paquete *solicitud_kernel_scheduler) {
     if (!buffer_final) {
         free(input);
         perror("calloc");
+        return;
     }
 
     int len = strlen(input);
@@ -72,7 +74,6 @@ void atender_stdin(int fd_conexion, t_paquete *solicitud_kernel_scheduler) {
 
 void *atender_solicitud(void *arg){
     int fd_conexion = *(int*)arg;
-    free(arg);
 
     t_paquete* solicitud_kernel_scheduler = recibir_paquete_socket(fd_conexion);
 

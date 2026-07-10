@@ -9,5 +9,8 @@
 #include <pthread.h>
 #include <conexiones.h>
 #include "atender_sock.h"
+#include "gestor_instrucciones.h"
+
+extern t_log *logger;
 
 #endif

@@ -21,6 +21,6 @@ const char *estado_to_string(t_estado_proceso estado)
     case TERMINADO:
         return "TERMINATED";
     default:
-        return "UNKNOWN";
+        return NULL;
     }
 }

@@ -11,14 +11,14 @@ int handshake_io() {
     if (conexion_io == -1)
     {
         log_error(logger, "## Falló la conexión con Kernel Scheduler");
-        return EXIT_FAILURE;
+        return -1;
     }
     else
     {
         if (realizar_handshake_cliente(conexion_io) == -1)
         {
             close(conexion_io);
-            return EXIT_FAILURE;
+            return -1;
         }
         log_info(logger, "## Conectado a Kernel Scheduler");
         // Ya conectado, debe quedar esperando a recibir nuevas instrucciones del Kernel Scheduler

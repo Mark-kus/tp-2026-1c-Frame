@@ -1,61 +1,39 @@
 #include "atender_sock.h"
-#include <stdlib.h>
-#include <string.h>
-#include <commons/string.h>
-#include <conexiones.h>
-#include <mensajes.h>
-#include "gestor_instrucciones.h"
 
 static int enviar_ok_memoria(int fd_conexion)
 {
-    t_paquete paquete_respuesta;
-    t_buffer buffer_respuesta;
-    int resultado = 0;
+    int *resultado = malloc(sizeof(int));
 
-    paquete_respuesta.codigo_operacion = OP_OK;
-    paquete_respuesta.buffer = &buffer_respuesta;
-    paquete_respuesta.buffer->size = sizeof(int);
-    paquete_respuesta.buffer->stream = &resultado;
+    if (resultado == NULL)
+    {
+        return -1;
+    }
 
-    return enviar_paquete(fd_conexion, &paquete_respuesta);
+    *resultado = 0;
+
+    return enviar_y_eliminar_paquete(fd_conexion, OP_OK, resultado, sizeof(int));
 }
 
-static int enviar_instruccion_memoria(int fd_conexion, const char *instruccion)
+static int enviar_instruccion_memoria(int fd_conexion, uint32_t pid, uint32_t pc, char *instruccion)
 {
-    t_paquete paquete_respuesta;
-    t_buffer buffer_respuesta;
     char *instruccion_a_enviar = NULL;
 
-    if (instruccion != NULL)
+    char *instruccion_origen = (instruccion != NULL) ? instruccion : "";
+
+    instruccion_a_enviar = string_duplicate(instruccion_origen);
+    if (instruccion_a_enviar == NULL)
     {
-        instruccion_a_enviar = string_duplicate(instruccion);
-        if (instruccion_a_enviar == NULL)
-        {
-            return -1;
-        }
-    }
-    else
-    {
-        instruccion_a_enviar = string_duplicate("");
-        if (instruccion_a_enviar == NULL)
-        {
-            return -1;
-        }
+        return -1;
     }
 
-    paquete_respuesta.codigo_operacion = OP_OK;
-    paquete_respuesta.buffer = &buffer_respuesta;
-    paquete_respuesta.buffer->size = strlen(instruccion_a_enviar) + 1;
-    paquete_respuesta.buffer->stream = instruccion_a_enviar;
-
-    int resultado_envio = enviar_paquete(fd_conexion, &paquete_respuesta);
+    uint32_t size = (uint32_t)(strlen(instruccion_a_enviar) + 1);
 
     log_info(logger, "PID: %u - Obtener instrucción: %u - Instrucción: %s",
-             *((uint32_t *)paquete_respuesta.buffer->stream),
-             *((uint32_t *)((char *)paquete_respuesta.buffer->stream + sizeof(uint32_t))),
+             pid,
+             pc,
              instruccion_a_enviar);
 
-    free(instruccion_a_enviar);
+    int resultado_envio = enviar_y_eliminar_paquete(fd_conexion, OP_OK, instruccion_a_enviar, size);
 
     return resultado_envio;
 }
@@ -79,7 +57,7 @@ static int procesar_fetch_instruccion(int fd_conexion, t_paquete *paquete)
         log_error(logger, "No se encontró la instrucción para PID %u y PC %u", pid, pc);
     }
 
-    return enviar_instruccion_memoria(fd_conexion, instruccion);
+    return enviar_instruccion_memoria(fd_conexion, pid, pc, instruccion);
 }
 
 void *atender_sock(void *fd_conexion_ptr)

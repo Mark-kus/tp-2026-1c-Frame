@@ -1,8 +1,4 @@
 #include "mediano_plazo.h"
-#include "main.h"
-
-#include <commons/collections/list.h>
-#include <stdbool.h>
 
 static uint32_t tiempo_suspension_ms = 0;
 static t_list *timers_suspension = NULL;
@@ -74,7 +70,7 @@ static void *rutina_timer_suspension(void *arg)
     return NULL;
 }
 
-void suspension_init(t_config *config)
+void mediano_plazo_init(t_config *config)
 {
     if (config == NULL)
     {

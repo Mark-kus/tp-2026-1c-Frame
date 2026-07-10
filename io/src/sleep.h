@@ -7,6 +7,7 @@
 #include <structs.h>
 #include <commons/log.h>
 #include <sys/socket.h>
+#include <unistd.h>
 #include "mensajes.h"
 
 extern t_log *logger;

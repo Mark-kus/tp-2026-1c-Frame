@@ -133,7 +133,7 @@ void instruccion_sub(t_instruccion_decodificada instruccion, t_PCB *pcb)
 
     uint32_t *destino_32;
     uint32_t *origen_32;
-    // Lo mismo aca, nos fijamos de que tipo son los registros. Tenemos que contemplar el tamaño de lo que nos viene.
+    // Nos fijamos de que tipo son los registros. Tenemos que contemplar el tamaño de lo que nos viene.
     destino_8 = obtener_registro_8(instruccion.argumentos[0], pcb);
     origen_8 = obtener_registro_8(instruccion.argumentos[1], pcb);
 
