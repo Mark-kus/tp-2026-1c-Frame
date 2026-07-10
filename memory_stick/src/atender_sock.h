@@ -1,10 +1,23 @@
 #ifndef ATENDER_SOCK_H_
 #define ATENDER_SOCK_H_
 
+#include <stdint.h>
+#include <stdlib.h>
+#include <unistd.h>
 #include <commons/log.h>
+#include <conexiones.h>
+#include <mensajes.h>
+#include "memoria.h"
 
 extern t_log *logger;
 
-void *atender_sock(void *fd_conexion_ptr);
+typedef struct
+{
+    int fd_cpu;
+    t_memoria_stick *memoria;
+} t_atender_cpu_args;
+
+int notificar_tamano_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_memoria);
+void *atender_sock(void *args_ptr);
 
 #endif

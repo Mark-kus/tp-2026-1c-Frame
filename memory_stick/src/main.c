@@ -1,81 +1,162 @@
-#include <main.h>
+#include "main.h"
 
-// Definir logger como variable global
 t_log *logger;
+
+static uint32_t parsear_tamanio(const char *tamanio_str)
+{
+    errno = 0;
+    char *endptr = NULL;
+    unsigned long long valor = strtoull(tamanio_str, &endptr, 10);
+
+    if (errno != 0 || endptr == tamanio_str || *endptr != '\0' || valor == 0 || valor > UINT32_MAX)
+    {
+        return 0;
+    }
+
+    return (uint32_t)valor;
+}
 
 int main(int argc, char *argv[])
 {
-    if (argc < 3)
+    if (argc != 3)
     {
-        fprintf(stderr, "Uso: %s <path_archivo_config> <tamano>\n", argv[0]);
-        abort();
+        fprintf(stderr, "Uso: %s [Archivo Config] [Tamanio en Bytes]\n", argv[0]);
+        return EXIT_FAILURE;
     }
 
     char *path_config = argv[1];
-    // char *size_str = argv[2];
+    uint32_t tamanio_memoria = parsear_tamanio(argv[2]);
+    if (tamanio_memoria == 0)
+    {
+        fprintf(stderr, "El tamanio de memoria debe ser un entero positivo en bytes\n");
+        return EXIT_FAILURE;
+    }
 
     t_config *config = config_create(path_config);
     if (config == NULL)
     {
-        fprintf(stderr, "No se pudo cargar el archivo de configuración: %s\n", path_config);
-        abort();
+        fprintf(stderr, "No se pudo cargar el archivo de configuracion: %s\n", path_config);
+        return EXIT_FAILURE;
     }
 
-    char *log_level = config_get_required(config, "LOG_LEVEL");
+    if (!config_has_property(config, "LOG_LEVEL"))
+    {
+        fprintf(stderr, "Falta la propiedad obligatoria LOG_LEVEL en el archivo config\n");
+        config_destroy(config);
+        return EXIT_FAILURE;
+    }
 
-    logger = log_create("memory_stick.log", "STICK", true, log_level_from_string(log_level));
+    char *log_level = config_get_string_value(config, "LOG_LEVEL");
+
+    logger = log_create("memory_stick.log", "MEMORY_STICK", true, log_level_from_string(log_level));
     if (logger == NULL)
     {
         config_destroy(config);
-        abort();
+        return EXIT_FAILURE;
     }
 
-    char *puerto_escucha = config_get_required(config, "PORT_MEMORY_STICK");
-    int fd_escucha = iniciar_servidor(puerto_escucha);
+    char *ip_kernel_memory = config_get_required(config, "IP_KERNEL_MEMORY");
+    char *port_kernel_memory = config_get_required(config, "PORT_KERNEL_MEMORY");
+    char *port_memory_stick = config_get_required(config, "PORT_MEMORY_STICK");
+    char *memory_delay_str = config_get_required(config, "MEMORY_DELAY");
+
+    errno = 0;
+    char *endptr_delay = NULL;
+    long memory_delay = strtol(memory_delay_str, &endptr_delay, 10);
+    if (errno != 0 || endptr_delay == memory_delay_str || *endptr_delay != '\0' || memory_delay < 0 || memory_delay > UINT32_MAX)
+    {
+        log_error(logger, "MEMORY_DELAY debe ser mayor o igual a 0");
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
+    t_memoria_stick *memoria = memoria_stick_crear(tamanio_memoria, (uint32_t)memory_delay);
+    if (memoria == NULL)
+    {
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
+    int fd_kernel_memory = crear_conexion(ip_kernel_memory, port_kernel_memory);
+    if (fd_kernel_memory == -1)
+    {
+        log_error(logger, "No se pudo conectar a Kernel Memory");
+        memoria_stick_destruir(memoria);
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
+    log_info(logger, "## Conectado a Kernel Memory");
+
+    if (realizar_handshake_cliente(fd_kernel_memory) == -1)
+    {
+        log_error(logger, "Handshake fallido con Kernel Memory");
+        close(fd_kernel_memory);
+        memoria_stick_destruir(memoria);
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
+    if (notificar_tamano_a_kernel_memory(fd_kernel_memory, tamanio_memoria) != 0)
+    {
+        close(fd_kernel_memory);
+        memoria_stick_destruir(memoria);
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
+    int fd_escucha = iniciar_servidor(port_memory_stick);
     if (fd_escucha == -1)
     {
-        log_error(logger, "Error al iniciar servidor");
-        log_destroy(logger);
+        close(fd_kernel_memory);
+        memoria_stick_destruir(memoria);
         config_destroy(config);
-        abort();
-    }
-    else
-    {
-        log_info(logger, "Servidor listo para recibir al cliente");
+        log_destroy(logger);
+        return EXIT_FAILURE;
     }
 
-    // Loop principal
     while (1)
     {
-        pthread_t thread;
-        int *fd_conexion_ptr = malloc(sizeof(int));
-        if (fd_conexion_ptr == NULL)
+        int fd_cpu = esperar_cliente(fd_escucha);
+        if (fd_cpu == -1)
         {
             continue;
         }
 
-        *fd_conexion_ptr = esperar_cliente(fd_escucha);
-        if (*fd_conexion_ptr == -1)
+        log_info(logger, "## CPU %d Conectada", fd_cpu);
+
+        t_atender_cpu_args *args = malloc(sizeof(t_atender_cpu_args));
+        if (args == NULL)
         {
-            free(fd_conexion_ptr);
+            log_error(logger, "No se pudo reservar argumentos para hilo de CPU");
+            close(fd_cpu);
             continue;
         }
 
-        if (pthread_create(&thread,
-                           NULL,
-                           atender_sock,
-                           fd_conexion_ptr) != 0)
+        args->fd_cpu = fd_cpu;
+        args->memoria = memoria;
+
+        pthread_t thread_cpu;
+        if (pthread_create(&thread_cpu, NULL, atender_sock, args) != 0)
         {
-            close(*fd_conexion_ptr);
-            free(fd_conexion_ptr);
+            log_error(logger, "No se pudo crear hilo de atencion para CPU %d", fd_cpu);
+            close(fd_cpu);
+            free(args);
             continue;
         }
-        pthread_detach(thread);
+
+        pthread_detach(thread_cpu);
     }
 
     close(fd_escucha);
+    close(fd_kernel_memory);
+    memoria_stick_destruir(memoria);
     config_destroy(config);
     log_destroy(logger);
-
     return EXIT_SUCCESS;
 }
