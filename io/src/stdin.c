@@ -72,28 +72,3 @@ void atender_stdin(int fd_conexion, t_paquete *solicitud_kernel_scheduler) {
     free(buffer_final);
 }
 
-void *atender_solicitud(void *arg){
-    int fd_conexion = *(int*)arg;
-
-    t_paquete* solicitud_kernel_scheduler = recibir_paquete_socket(fd_conexion);
-
-    if (solicitud_kernel_scheduler == NULL){
-        log_error(logger, "Error al recibir solicitud");
-        close(fd_conexion);
-        return NULL;
-    }
-
-    switch (solicitud_kernel_scheduler->codigo_operacion){
-        case OP_STDIN_REQUEST:
-            atender_stdin(fd_conexion, solicitud_kernel_scheduler);
-            break;
-
-        default:
-            log_error(logger,"Operacion desconocida");
-            break;
-    }
-
-    eliminar_paquete(solicitud_kernel_scheduler);
-
-    return NULL;
-}
