@@ -3,46 +3,26 @@
 
 // TODO: Reemplazar esta función dentro de la que existe en utils cuando se decida migrar todos los módulos a este formato
 
-int procesar_handshake_servidor(int socket_fd)
+int procesar_handshake_servidor(int socket_fd, role_code *rol_cliente)
 {
     ssize_t bytes;
-    role_code rol_cliente;
-    int32_t resultOk = 0;
-    int32_t resultError = -1;
+    int32_t resultado_ok = 0;
 
-    bytes = recv(socket_fd, &rol_cliente, sizeof(role_code), MSG_WAITALL);
+    bytes = recv(socket_fd, rol_cliente, sizeof(role_code), MSG_WAITALL);
     if (bytes <= 0)
     {
         log_error(logger, "Error al recibir handshake del cliente");
         return -1;
     }
 
-    if (rol_cliente == ROLE_CPU)
+    bytes = send(socket_fd, &resultado_ok, sizeof(int32_t), 0);
+    if (bytes <= 0)
     {
-        bytes = send(socket_fd, &resultOk, sizeof(int32_t), 0);
-        if (bytes <= 0)
-        {
-            log_error(logger, "Error al enviar resultado OK del handshake");
-            return -1;
-        }
-        else
-        {
-            log_info(logger, "Handshake exitoso con CPU");
-            return 0;
-        }
-    }
-    else
-    {
-        bytes = send(socket_fd, &resultError, sizeof(int32_t), 0);
-        if (bytes <= 0)
-        {
-            log_error(logger, "Error al enviar resultado ERROR del handshake");
-        }
-        log_error(logger, "Error: handshake inválido recibido del cliente: No es CPU.");
+        log_error(logger, "Error al enviar resultado OK del handshake");
         return -1;
     }
 
-    return -1;
+    return 0;
 }
 
 static int enviar_ok(int fd_destino)
@@ -152,8 +132,20 @@ void *atender_sock(void *args_ptr)
     t_memoria_stick *memoria = args->memoria;
     free(args_ptr);
 
-    if (procesar_handshake_servidor(fd_cpu) == -1)
+    role_code rol_cliente;
+    if (procesar_handshake_servidor(fd_cpu, &rol_cliente) == -1)
     {
+        close(fd_cpu);
+        return NULL;
+    }
+
+    switch (rol_cliente)
+    {
+    case ROLE_CPU:
+        log_info(logger, "Cliente conectado: CPU");
+        break;
+    default:
+        log_error(logger, "Rol no soportado: %d", rol_cliente);
         close(fd_cpu);
         return NULL;
     }
