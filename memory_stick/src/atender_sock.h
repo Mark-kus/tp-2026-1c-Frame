@@ -19,5 +19,6 @@ typedef struct
 
 int notificar_tamano_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_memoria);
 void *atender_sock(void *args_ptr);
+int procesar_handshake_servidor(int socket_fd);
 
 #endif
