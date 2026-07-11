@@ -111,10 +111,12 @@ typedef enum
     // IO
     OP_STDIN_REQUEST,
     OP_STDIN_RESPONSE,
-    OP_STDOUT_WRITE,
+    OP_STDOUT_REQUEST,
     OP_STDOUT_END,
-    OP_SLEEP,
+    OP_SLEEP_REQUEST,
+    OP_SLEEP_END
 } op_code;
+
 
 /**
  * Códigos de rol (identificación entre módulos)
