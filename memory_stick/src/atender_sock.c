@@ -1,30 +1,6 @@
 #include "atender_sock.h"
 #include <string.h>
 
-// TODO: Reemplazar esta función dentro de la que existe en utils cuando se decida migrar todos los módulos a este formato
-
-int procesar_handshake_servidor(int socket_fd, role_code *rol_cliente)
-{
-    ssize_t bytes;
-    int32_t resultado_ok = 0;
-
-    bytes = recv(socket_fd, rol_cliente, sizeof(role_code), MSG_WAITALL);
-    if (bytes <= 0)
-    {
-        log_error(logger, "Error al recibir handshake del cliente");
-        return -1;
-    }
-
-    bytes = send(socket_fd, &resultado_ok, sizeof(int32_t), 0);
-    if (bytes <= 0)
-    {
-        log_error(logger, "Error al enviar resultado OK del handshake");
-        return -1;
-    }
-
-    return 0;
-}
-
 // Enviar respuesta de OK
 
 static int enviar_ok(int fd_destino)
@@ -108,7 +84,7 @@ int notificar_tamanio_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_mem
     }
 
     *payload_tamanio = tamanio_memoria;
-    if (enviar_y_eliminar_paquete(fd_kernel_memory, OP_MEMORY_CREATE_SEGMENT, payload_tamanio, sizeof(uint32_t)) <= 0)
+    if (enviar_y_eliminar_paquete(fd_kernel_memory, OP_AGREGAR_STICK, payload_tamanio, sizeof(uint32_t)) <= 0)
     {
         log_error(logger, "No se pudo notificar tamanio al Kernel Memory");
         return -1;
@@ -138,12 +114,12 @@ int notificar_tamanio_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_mem
 void *atender_sock(void *args_ptr)
 {
     t_atender_args *args = (t_atender_args *)args_ptr;
-    int fd_cpu = args->fd_cpu;
+    int fd_cpu = args->fd;
     t_memoria_stick *memoria = args->memoria;
     free(args_ptr);
 
     role_code rol_cliente;
-    if (procesar_handshake_servidor(fd_cpu, &rol_cliente) == -1)
+    if (_procesar_handshake_servidor(fd_cpu, &rol_cliente) == -1)
     {
         close(fd_cpu);
         return NULL;
