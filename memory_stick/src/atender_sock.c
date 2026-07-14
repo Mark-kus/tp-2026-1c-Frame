@@ -25,6 +25,8 @@ int procesar_handshake_servidor(int socket_fd, role_code *rol_cliente)
     return 0;
 }
 
+// Enviar respuesta de OK
+
 static int enviar_ok(int fd_destino)
 {
     int *resultado = malloc(sizeof(int));
@@ -38,7 +40,9 @@ static int enviar_ok(int fd_destino)
     return enviar_y_eliminar_paquete(fd_destino, OP_OK, resultado, sizeof(int));
 }
 
-static int procesar_escritura_cpu(int fd_cpu, t_paquete *paquete, t_memoria_stick *memoria)
+// Realizar escritura de lo especificado
+
+static int procesar_escritura(int fd, t_paquete *paquete, t_memoria_stick *memoria)
 {
     if (paquete->buffer == NULL || paquete->buffer->stream == NULL || paquete->buffer->size < sizeof(uint32_t) * 2)
     {
@@ -65,10 +69,12 @@ static int procesar_escritura_cpu(int fd_cpu, t_paquete *paquete, t_memoria_stic
         return -1;
     }
 
-    return enviar_ok(fd_cpu);
+    return enviar_ok(fd);
 }
 
-static int procesar_lectura_cpu(int fd_cpu, t_paquete *paquete, t_memoria_stick *memoria)
+// Realizar lectura de la seccion especificada
+
+static int procesar_lectura(int fd, t_paquete *paquete, t_memoria_stick *memoria)
 {
     if (paquete->buffer == NULL || paquete->buffer->stream == NULL || paquete->buffer->size != sizeof(uint32_t) * 2)
     {
@@ -87,10 +93,12 @@ static int procesar_lectura_cpu(int fd_cpu, t_paquete *paquete, t_memoria_stick 
         return -1;
     }
 
-    return enviar_y_eliminar_paquete(fd_cpu, OP_OK, datos_leidos, cantidad_bytes);
+    return enviar_y_eliminar_paquete(fd, OP_OK, datos_leidos, cantidad_bytes);
 }
 
-int notificar_tamano_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_memoria)
+// Notificar tamanio al KM
+
+int notificar_tamanio_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_memoria)
 {
     uint32_t *payload_tamanio = malloc(sizeof(uint32_t));
     if (payload_tamanio == NULL)
@@ -125,9 +133,11 @@ int notificar_tamano_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_memo
     return resultado;
 }
 
+// Tomar el cliente y asegurarse que es un CPU antes de derivarlo a atender
+
 void *atender_sock(void *args_ptr)
 {
-    t_atender_cpu_args *args = (t_atender_cpu_args *)args_ptr;
+    t_atender_args *args = (t_atender_args *)args_ptr;
     int fd_cpu = args->fd_cpu;
     t_memoria_stick *memoria = args->memoria;
     free(args_ptr);
@@ -150,9 +160,20 @@ void *atender_sock(void *args_ptr)
         return NULL;
     }
 
+    atender_tarea(fd_cpu, memoria);
+
+    close(fd_cpu);
+
+    return NULL;
+}
+
+// Tomar el OP_CODE y ejecutarlo
+
+void atender_tarea(int fd, t_memoria_stick *memoria)
+{
     while (1)
     {
-        t_paquete *paquete = recibir_paquete_socket(fd_cpu);
+        t_paquete *paquete = recibir_paquete_socket(fd);
         if (paquete == NULL)
         {
             break;
@@ -162,13 +183,13 @@ void *atender_sock(void *args_ptr)
         switch (paquete->codigo_operacion)
         {
         case OP_MEMORY_WRITE:
-            resultado = procesar_escritura_cpu(fd_cpu, paquete, memoria);
+            resultado = procesar_escritura(fd, paquete, memoria);
             break;
         case OP_MEMORY_READ:
-            resultado = procesar_lectura_cpu(fd_cpu, paquete, memoria);
+            resultado = procesar_lectura(fd, paquete, memoria);
             break;
         default:
-            log_error(logger, "Operacion no soportada desde CPU: %d", paquete->codigo_operacion);
+            log_error(logger, "Operacion no soportada: %d", paquete->codigo_operacion);
             resultado = -1;
             break;
         }
@@ -180,8 +201,4 @@ void *atender_sock(void *args_ptr)
             break;
         }
     }
-
-    close(fd_cpu);
-
-    return NULL;
 }

@@ -13,12 +13,13 @@ extern t_log *logger;
 
 typedef struct
 {
-    int fd_cpu;
+    int fd;
     t_memoria_stick *memoria;
-} t_atender_cpu_args;
+} t_atender_args;
 
-int notificar_tamano_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_memoria);
+int notificar_tamanio_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_memoria);
 void *atender_sock(void *args_ptr);
+void atender_tarea(int fd, t_memoria_stick *memoria);
 int procesar_handshake_servidor(
     int socket_fd,
     role_code *rol_cliente);
