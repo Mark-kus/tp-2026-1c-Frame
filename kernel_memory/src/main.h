@@ -14,6 +14,7 @@
 #include "atender_swap.h"
 #include "gestor_instrucciones.h"
 #include "gestor_sticks.h"
+#include "gestor_comunicaciones.h"
 
 extern t_log *logger;
 

@@ -7,6 +7,7 @@
 #include <commons/string.h>
 #include <commons/log.h>
 #include <pthread.h>
+#include <stdint.h>
 
 extern t_log *logger;
 
@@ -75,5 +76,7 @@ t_stick *buscar_stick_por_rango(t_list *lista, int numero);
  * @param lista Puntero a la lista que será destruida.
  */
 void destruir_lista(t_list *lista);
+
+void calcular_memoria_total(t_list *lista, uint32_t *memoria_total);
 
 #endif

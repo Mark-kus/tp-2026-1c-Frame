@@ -105,7 +105,8 @@ typedef enum
     CPU_FINISH,
     EXECUTE_PROCESS,
     CHECK_INTERRUPT,
-
+    OP_INFORMAR_TAMANIO,
+    OP_INFORMAR_CORRUPCION,
     // SWAP
 
     // IO

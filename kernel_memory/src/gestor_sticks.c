@@ -138,3 +138,19 @@ void destruir_lista(t_list *lista)
     // Destruimos el mutex ya que la lista dejó de existir
     pthread_mutex_destroy(&mutex_lista);
 }
+
+// --- 5. INFORMAR MEMORIA TOTAL ---
+void calcular_memoria_total(t_list *lista, uint32_t *memoria_total)
+{
+    *memoria_total = 0;
+
+    void sumar_memoria(void *ptr)
+    {
+        t_stick *stick_actual = (t_stick *)ptr;
+        *memoria_total += stick_actual->tamanio;
+    }
+
+    pthread_mutex_lock(&mutex_lista);
+    list_iterate(lista, sumar_memoria);
+    pthread_mutex_unlock(&mutex_lista);
+}

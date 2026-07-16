@@ -32,6 +32,32 @@ void *atender_stick(void *arg)
 
             agregar_stick(sticks_conectados, ip, puerto, tamanio_memoria, fd);
             enviar_ok_memoria(fd);
+
+            // Informar Scheduler
+            if (fd_scheduler == NULL)
+            {
+                abort();
+            }
+
+            uint32_t *memoria_total = malloc(sizeof(uint32_t));
+            if (memoria_total == NULL)
+            {
+                abort();
+            }
+
+            calcular_memoria_total(sticks_conectados, memoria_total);
+
+            void wait_fd_scheduler();
+            log_info(logger, "memoria es: %u", *memoria_total);
+
+            enviar_y_eliminar_paquete(
+                fd_scheduler,
+                OP_INFORMAR_TAMANIO,
+                memoria_total,
+                sizeof(uint32_t));
+
+            void signal_fd_scheduler();
+
             break;
 
         default:

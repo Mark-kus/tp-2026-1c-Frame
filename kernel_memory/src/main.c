@@ -3,6 +3,7 @@
 // Definir logger como variable global
 t_log *logger;
 t_list *sticks_conectados;
+int fd_scheduler;
 
 int main(int argc, char *argv[])
 {
@@ -34,6 +35,7 @@ int main(int argc, char *argv[])
     gestor_instrucciones_init(scripts_basepath);
     log_info(logger, "Scripts basepath configurado: %s", scripts_basepath);
 
+    inicializar_semaforos();
     sticks_conectados = inicializar_lista();
 
     char *puerto_escucha = config_get_required(config, "PORT_KERNEL_MEMORY");
@@ -92,6 +94,11 @@ int main(int argc, char *argv[])
 
         case ROLE_KERNEL_SCHEDULER:
             log_info(logger, "Cliente conectado: Scheduler");
+
+            void wait_fd_scheduler();
+            fd_scheduler = *fd_conexion_ptr;
+            void signal_fd_scheduler();
+
             handler = atender_scheduler;
             thread_args = fd_conexion_ptr;
             break;
