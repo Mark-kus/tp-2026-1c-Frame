@@ -17,7 +17,7 @@ typedef struct
     int base_global;
     int tamanio;
     int fd;
-} t_elemento;
+} t_stick;
 
 /**
  * @brief Crea e inicializa la estructura de la lista y el semáforo (Mutex) para acceso concurrente.
@@ -29,48 +29,48 @@ typedef struct
 t_list *inicializar_lista();
 
 /**
- * @brief Agrega un nuevo elemento al final de la lista calculando su base global automáticamente (thread-safe).
+ * @brief Agrega un nuevo stick al final de la lista calculando su base global automáticamente (thread-safe).
  *
- * Verifica si la lista contiene elementos usando list_is_empty(). Si está vacía, la base inicial es 0.
- * En caso contrario, obtiene el último elemento con list_get() y calcula la nueva base sumando
- * la base_global y el tamanio de dicho elemento. Todo el bloque está protegido por Mutex.
+ * Verifica si la lista contiene sticks usando list_is_empty(). Si está vacía, la base inicial es 0.
+ * En caso contrario, obtiene el último stick con list_get() y calcula la nueva base sumando
+ * la base_global y el tamanio de dicho stick. Todo el bloque está protegido por Mutex.
  *
- * @param lista Puntero a la lista donde se agregará el elemento.
+ * @param lista Puntero a la lista donde se agregará el stick.
  * @param ip Cadena de caracteres que representa la dirección IP.
- * @param puerto Número de puerto del elemento.
- * @param tamanio Tamaño total del rango que abarcará el nuevo elemento.
- * @param fd File descriptor del socket asociado al elemento.
+ * @param puerto Número de puerto del stick.
+ * @param tamanio Tamaño total del rango que abarcará el nuevo stick.
+ * @param fd File descriptor del socket asociado al stick.
  */
-void agregar_elemento(t_list *lista, char *ip, int puerto, int tamanio, int fd);
+void agregar_stick(t_list *lista, char *ip, int puerto, int tamanio, int fd);
 
 /**
- * @brief Elimina y destruye un elemento específico de la lista buscando por su puerto (thread-safe).
+ * @brief Elimina y destruye un stick específico de la lista buscando por su puerto (thread-safe).
  *
  * Utiliza list_remove_and_destroy_by_condition() para iterar de manera segura
- * mediante Mutex y liberar la memoria automáticamente usando 'destruir_elemento' al encontrar coincidencia.
+ * mediante Mutex y liberar la memoria automáticamente usando 'destruir_stick' al encontrar coincidencia.
  *
  * @param lista Puntero a la lista original.
- * @param puerto El número de puerto del elemento que se desea eliminar.
+ * @param puerto El número de puerto del stick que se desea eliminar.
  */
-void eliminar_elemento_por_puerto(t_list *lista, int puerto);
+void eliminar_stick_por_puerto(t_list *lista, int puerto);
 
 /**
- * @brief Busca y retorna el primer elemento cuyo rango incluya al número pasado por parámetro (thread-safe).
+ * @brief Busca y retorna el primer stick cuyo rango incluya al número pasado por parámetro (thread-safe).
  *
  * Utiliza list_find() [8, 9] para iterar la lista protegida por Mutex evaluando si el
  * número entra en el bloque (base <= número < base + tamaño).
  *
  * @param lista Puntero a la lista donde se va a buscar.
  * @param numero El número que se desea verificar en los rangos.
- * @return t_elemento* Puntero al elemento encontrado. Retorna NULL si ningún rango abarca el número.
+ * @return t_stick* Puntero al stick encontrado. Retorna NULL si ningún rango abarca el número.
  */
-t_elemento *buscar_elemento_por_rango(t_list *lista, int numero);
+t_stick *buscar_stick_por_rango(t_list *lista, int numero);
 
 /**
  * @brief Destruye la lista por completo, liberando la memoria restante y el semáforo.
  *
  * Utiliza list_destroy_and_destroy_elements() [1, 10] invocando la función destructora
- * por cada elemento que aún permanezca en la estructura. Finalmente destruye el Mutex.
+ * por cada stick que aún permanezca en la estructura. Finalmente destruye el Mutex.
  *
  * @param lista Puntero a la lista que será destruida.
  */

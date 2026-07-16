@@ -30,7 +30,7 @@ void *atender_stick(void *arg)
 
             memcpy(&tamanio_memoria, paquete->buffer->stream, sizeof(uint32_t));
 
-            agregar_elemento(sticks_conectados, ip, puerto, tamanio_memoria, fd);
+            agregar_stick(sticks_conectados, ip, puerto, tamanio_memoria, fd);
             enviar_ok_memoria(fd);
             break;
 

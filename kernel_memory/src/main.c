@@ -85,17 +85,20 @@ int main(int argc, char *argv[])
         switch (rol_cliente)
         {
         case ROLE_CPU:
+            log_info(logger, "Cliente conectado: CPU");
             handler = atender_cpu;
             thread_args = fd_conexion_ptr;
             break;
 
         case ROLE_KERNEL_SCHEDULER:
+            log_info(logger, "Cliente conectado: Scheduler");
             handler = atender_scheduler;
             thread_args = fd_conexion_ptr;
             break;
 
         case ROLE_MEMORY_STICK:
         {
+            log_info(logger, "Cliente conectado: Stick");
             handler = atender_stick;
 
             t_stick_args *args = malloc(sizeof(t_stick_args));
@@ -118,6 +121,7 @@ int main(int argc, char *argv[])
         }
 
         case ROLE_SWAP:
+            log_info(logger, "Cliente conectado: Swap");
             handler = atender_swap;
             thread_args = fd_conexion_ptr;
             break;
