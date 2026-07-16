@@ -6,7 +6,7 @@
 #include <commons/log.h>
 #include <pthread.h>
 #include <stdbool.h>
-
+#include <pthread.h>
 #include "estado_procesos.h"
 #include "mensajes.h"
 #include "structs.h"
@@ -88,10 +88,6 @@ typedef struct {
 /* =========================
 FUNCIONES
 ========================= */
-// Funciones auxiliares
-t_algoritmo_planificacion planificador_de_string_a_enum(const char *codigo);
-char* planificador_de_enum_a_string(t_algoritmo_planificacion codigo);
-
 
 // Inicializar y destruir planificador
 t_planificador inicializar_planificador(t_config *config);

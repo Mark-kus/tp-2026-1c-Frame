@@ -1,101 +1,40 @@
 #include "corto_plazo.h"
 
-t_algoritmo_planificacion planificador_de_string_a_enum(const char *codigo)
-{
-    if (strcmp(codigo, "FIFO") == 0)
-        return FIFO;
-    else if (strcmp(codigo, "RR") == 0)
-        return RR;
-    else if (strcmp(codigo, "CMN") == 0)
-        return CMN;
-    else
-        return -1; // Código no reconocido
-}
-
-char *planificador_de_enum_a_string(t_algoritmo_planificacion codigo)
-{
-    switch (codigo)
-    {
-    case FIFO:
-        return "FIFO";
-    case RR:
-        return "RR";
-    case CMN:
-        return "CMN";
-    default:
-        return NULL;
-    }
-}
-
-t_planificador inicializar_fifo(t_config *config)
-{
-    t_planificador planificador;
-
-    planificador.algoritmo_actual = FIFO;
-
-    memset(&planificador.configuracion_algoritmo.fifo, 0, sizeof(config_cola_FIFO));
-
-    return planificador;
-}
-
-t_planificador inicializar_rr(t_config *config)
-{
-    int quantum = config_get_int_value(config, "RR_QUANTUM");
-
-    t_planificador planificador;
-    planificador.algoritmo_actual = RR;
-    planificador.configuracion_algoritmo.rr.quantum = quantum;
-
-    return planificador;
-}
-
-t_planificador inicializar_cmn(t_config *config)
-{
-    t_planificador planificador;
-
-    char **queues_algorithms = config_get_array_value(config, "QUEUES_ALGORITHMS");
-
-    planificador.algoritmo_actual = CMN;
-
-    (void)queues_algorithms;
-
-    return planificador;
-}
+static pthread_mutex_t mutex_listos = PTHREAD_MUTEX_INITIALIZER;
 
 t_planificador inicializar_planificador(t_config *config)
 {
     char *algoritmo_str = config_get_string_value(config, "PLANIFICATION_ALGORITHM");
 
-    t_algoritmo_planificacion algoritmo = planificador_de_string_a_enum(algoritmo_str);
-
-    switch (algoritmo)
+    if(algoritmo_str == NULL)
     {
-    case FIFO:
+        log_error(logger, "Algoritmo de planificación no reconocido: %s", algoritmo_str);
+        abort();
+    }
+    else if(strcmp(algoritmo_str, "FIFO") == 0){
         return inicializar_fifo(config);
-
-    case RR:
+    }
+    else if(strcmp(algoritmo_str, "RR") == 0){
         return inicializar_rr(config);
-
-    case CMN:
+    }
+    else if(strcmp(algoritmo_str, "CMN") == 0){
         return inicializar_cmn(config);
-
-    default:
-        log_error(logger, "Algoritmo inválido");
+    }
+    else{
+        log_error(logger, "Algoritmo de planificación no reconocido: %s", algoritmo_str);
         abort();
     }
 }
 
-/*
- * Envia un proceso a ejecutar a la CPU y espera la respuesta de que el proceso se está ejecutando
- * fd_conexion_cpu: descriptor del socket de conexión con la CPU
- * pcb: dirección de memoria del PCB del proceso a ejecutar
- */
+// Funciones para procesos -------------------------------------
 void enviar_proceso_a_ejecutar(int fd_conexion_cpu, t_PCB *pcb)
 {
     t_paquete *proceso_a_ejecutar = crear_paquete(EXECUTE_PROCESS);
 
-    if (proceso_a_ejecutar == NULL)
+    if (proceso_a_ejecutar == NULL) {
+        eliminar_paquete(proceso_a_ejecutar);
         return;
+    }
 
     uint32_t size = sizeof(uint32_t);
     void *stream = malloc(size);
@@ -158,22 +97,6 @@ void desalojar_proceso(t_PCB *pcb)
     }
 }
 
-void ejecutar_fifo(int fd_conexion_cpu)
-{
-    // Implementación del algoritmo FIFO
-    t_list *lista_listos = obtener_lista_por_estado(LISTO);
-    if (lista_listos == NULL || list_is_empty(lista_listos))
-    {
-        log_info(logger, "No hay procesos en estado LISTO para ejecutar");
-        return;
-    }
-    t_PCB *pcb_a_enviar = list_remove(lista_listos, 0);
-    if (pcb_a_enviar != NULL)
-    {
-        enviar_proceso_a_ejecutar(fd_conexion_cpu, pcb_a_enviar);
-    }
-}
-
 void enviar_interupcion_a_proceso(int fd_conexion_cpu, t_PCB *pcb)
 {
     t_paquete *paquete = crear_paquete(CHECK_INTERRUPT);
@@ -229,6 +152,72 @@ void enviar_interupcion_a_proceso(int fd_conexion_cpu, t_PCB *pcb)
     eliminar_paquete(paquete_respuesta);
 }
 
+// Monitor que toma un proceso de la lista de listos y lo envía a la CPU para que se ejecute, devolviendo el PCB del proceso enviado o agregandolo a la lista de listos si no se pudo enviar a la CPU
+t_PCB * monitor_lista_listos()
+{
+    t_list *lista_listos = obtener_lista_por_estado(LISTO);
+    if (lista_listos == NULL || list_is_empty(lista_listos))
+    {
+        log_info(logger, "No hay procesos en estado LISTO para ejecutar");
+        return NULL;
+    }
+
+    pthread_mutex_lock(&mutex_listos);
+    t_PCB *pcb_a_enviar = list_remove(lista_listos, 0);
+    
+    if (pcb_a_enviar != NULL)
+    {
+        log_info(
+            logger, 
+            "## %d Toma el Mutex mutex_listos", 
+            pcb_a_enviar->PID
+        );
+
+        enviar_proceso_a_ejecutar(
+            fd_conexion_cpu,
+            pcb_a_enviar
+        );
+
+        if(pcb_a_enviar->estado != EJECUTANDO) {
+            log_error(logger, "Error: El proceso no pasó a estado EJECUTANDO después de enviarlo a la CPU");
+            list_add_in_index(lista_listos, 0, pcb_a_enviar); // la mando al principio de vuelta
+        } else {
+            list_add(lista_listos, pcb_a_enviar); // Agregar el proceso al final de la lista para mantener el orden
+        }
+    }
+    pthread_mutex_unlock(&mutex_listos);
+    return pcb_a_enviar;
+}
+
+// Funciones del algoritmo FIFO  -------------------------------------
+t_planificador inicializar_fifo(t_config *config)
+{
+    t_planificador planificador;
+
+    planificador.algoritmo_actual = FIFO;
+
+    memset(&planificador.configuracion_algoritmo.fifo, 0, sizeof(config_cola_FIFO));
+
+    return planificador;
+}
+
+void ejecutar_fifo(int fd_conexion_cpu)
+{
+   t_PCB *pcb_enviado = monitor_lista_listos();
+}
+
+// Funciones del algoritmo RR  -------------------------------------
+t_planificador inicializar_rr(t_config *config)
+{
+    int quantum = config_get_int_value(config, "RR_QUANTUM");
+
+    t_planificador planificador;
+    planificador.algoritmo_actual = RR;
+    planificador.configuracion_algoritmo.rr.quantum = quantum;
+
+    return planificador;
+}
+
 void *esperar_quantum(void *arg)
 {
     t_interruption *interruption_config = arg;
@@ -248,36 +237,53 @@ void *esperar_quantum(void *arg)
 
 void ejecutar_rr(int fd_conexion_cpu)
 {
-    // Implementación del algoritmo Round Robin
-    t_list *lista_listos = obtener_lista_por_estado(LISTO);
-    if (lista_listos == NULL || list_is_empty(lista_listos))
-    {
-        log_info(logger, "No hay procesos en estado LISTO para ejecutar");
-        return;
+    // Tomo el proceso del estado LISTO y lo envío a la CPU para que se ejecute
+    t_PCB *pcb_enviado = monitor_lista_listos();
+
+    // Si el proceso fue enviado a la cpu ejecuto un hilo que espera el quantum para enviar una interrupción al proceso si este no terminó de ejecutarse
+    if(pcb_enviado != NULL) {
+        // Creo un hilo que espera el quantum para enviar una interrupción al proceso si este no terminó de ejecutarse
+        t_interruption *interruption = malloc(sizeof(t_interruption));
+
+        interruption->quantum = planificador->configuracion_algoritmo.rr.quantum;
+        interruption->fd_conexion_cpu = fd_conexion_cpu;
+        interruption->proceso_ejecutando = pcb_enviado;
+
+        pthread_t hilo_espera_quantum;
+        pthread_create(&hilo_espera_quantum, NULL, esperar_quantum, interruption);
+        pthread_detach(hilo_espera_quantum);
     }
 
-    t_PCB *pcb_a_enviar = list_remove(lista_listos, 0);
-    if (pcb_a_enviar != NULL)
-    {
-        enviar_proceso_a_ejecutar(fd_conexion_cpu, pcb_a_enviar);
-    }
-
-    // Creo un hilo que espera el quantum para enviar una interrupción al proceso si este no terminó de ejecutarse
-    t_interruption *interruption = malloc(sizeof(t_interruption));
-
-    interruption->quantum = planificador->configuracion_algoritmo.rr.quantum;
-    interruption->fd_conexion_cpu = fd_conexion_cpu;
-    interruption->proceso_ejecutando = pcb_a_enviar;
-
-    pthread_t hilo_espera_quantum;
-    pthread_create(&hilo_espera_quantum, NULL, esperar_quantum, interruption);
-    pthread_detach(hilo_espera_quantum);
 }
+
+// Funciones del algoritmo CMN -------------------------------------
+
+t_planificador inicializar_cmn(t_config *config)
+{
+    t_planificador planificador;
+
+    char **queues_algorithms = config_get_array_value(config, "QUEUES_ALGORITHMS");
+
+    planificador.algoritmo_actual = CMN;
+    planificador.configuracion_algoritmo.cmn.desalojo_habilitado = 
+        strcmp(config_get_string_value(config, "QUEUE_PREEMPTION"), "TRUE") == 0 ? 1 : 0;
+    planificador.configuracion_algoritmo.cmn.cantidad_niveles_prioridad = queues_algorithms
+
+
+    (void)queues_algorithms;
+
+
+
+
+    return planificador;
+}
+    // t_list *lista_listos = obtener_lista_por_estado(LISTO);
 
 void ejecutar_cmn(int fd_conexion_cpu)
 {
     // Implementación del algoritmo CMN
 }
+
 
 // FUNCION LISTENER DE MAIN PARA RESPUESTAS DE CPU --> la idea es que esta función se ejecute en un hilo aparte
 // cada vez que se envíe un proceso a ejecutar a la CPU, y que espere la respuesta de que el proceso se está
