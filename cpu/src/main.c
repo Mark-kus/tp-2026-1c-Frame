@@ -151,10 +151,13 @@ int main(int argc, char *argv[])
             break;
         }
 
-        t_motivo_retorno motivo = ejecutar_ciclo(&pcb, fd_memory, fd_stick);
-        (void)motivo; // TODO: usar al guardar contexto y devolver al scheduler
-        // guardar_contexto(fd_memory, &pcb);
-        // devolver_proceso_al_scheduler(fd_scheduler, &pcb, motivo);
+        t_motivo_retorno motivo = ejecutar_ciclo(&pcb, fd_memory, fd_stick, fd_scheduler);
+        // MOTIVO_SYSCALL: procesar_syscall ya guardó el contexto y devolvió el
+        // proceso al Scheduler. MOTIVO_ERROR: falla de comunicación, no hay nada
+        // que devolver. MOTIVO_QUANTUM: guardado de contexto + aviso al
+        // Scheduler pendiente (fuera de este alcance).
+        if (motivo == MOTIVO_ERROR)
+            break;
     }
 
     return EXIT_SUCCESS;
