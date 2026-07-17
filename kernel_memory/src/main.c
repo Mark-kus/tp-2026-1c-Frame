@@ -1,5 +1,6 @@
 #include "main.h"
 #include "gestor_contexto.h"
+#include "gestor_segmentos.h"
 
 // Definir logger como variable global
 t_log *logger;
@@ -31,8 +32,13 @@ int main(int argc, char *argv[])
         abort();
     }
 
+    // Tamaño máximo de segmento (usado por la MMU del CPU vía OP_MEMORY_LAYOUT_REQUEST)
+    char *segment_max_str = config_get_required(config, "SEGMENT_MAX_SIZE");
+    uint32_t tam_max_segmento = (uint32_t)strtoul(segment_max_str, NULL, 10);
+
     gestor_instrucciones_init(scripts_basepath);
     gestor_contexto_init();
+    gestor_segmentos_init(tam_max_segmento);
     log_info(logger, "Scripts basepath configurado: %s", scripts_basepath);
 
     char *puerto_escucha = config_get_required(config, "PORT_KERNEL_MEMORY");
@@ -83,6 +89,7 @@ int main(int argc, char *argv[])
     close(fd_escucha);
     gestor_instrucciones_destroy();
     gestor_contexto_destroy();
+    gestor_segmentos_destroy();
     config_destroy(config);
     log_destroy(logger);
     logger = NULL;

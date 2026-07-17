@@ -2,6 +2,97 @@
 
 t_log *logger;
 
+// Pide a kernel_memory el layout: [TAM_MAX][cantidad_sticks][sizes[]].
+// Retorna 0 en éxito y completa *out_tam_max, *out_sizes (malloc'd) y *out_cantidad.
+static int solicitar_layout(int fd_memory, uint32_t *out_tam_max, uint32_t **out_sizes, uint32_t *out_cantidad)
+{
+    // Request sin payload significativo (mandamos un byte cualquiera para respetar el formato)
+    uint32_t *dummy = malloc(sizeof(uint32_t));
+    if (dummy == NULL)
+        return -1;
+    *dummy = 0;
+
+    if (enviar_y_eliminar_paquete(fd_memory, OP_MEMORY_LAYOUT_REQUEST, dummy, sizeof(uint32_t)) == -1)
+    {
+        log_error(logger, "## Error al enviar OP_MEMORY_LAYOUT_REQUEST");
+        return -1;
+    }
+
+    t_paquete *respuesta = recibir_paquete_socket(fd_memory);
+    if (respuesta == NULL || respuesta->codigo_operacion != OP_OK)
+    {
+        log_error(logger, "## Error al recibir layout de kernel_memory");
+        if (respuesta)
+            eliminar_paquete(respuesta);
+        return -1;
+    }
+
+    if (respuesta->buffer->size < sizeof(uint32_t) * 2)
+    {
+        log_error(logger, "## Payload de layout demasiado chico (%u bytes)", respuesta->buffer->size);
+        eliminar_paquete(respuesta);
+        return -1;
+    }
+
+    char *cursor = respuesta->buffer->stream;
+    memcpy(out_tam_max, cursor, sizeof(uint32_t));
+    cursor += sizeof(uint32_t);
+    memcpy(out_cantidad, cursor, sizeof(uint32_t));
+    cursor += sizeof(uint32_t);
+
+    uint32_t bytes_esperados = sizeof(uint32_t) * 2 + (*out_cantidad) * sizeof(uint32_t);
+    if (respuesta->buffer->size < bytes_esperados)
+    {
+        log_error(logger, "## Payload de layout truncado");
+        eliminar_paquete(respuesta);
+        return -1;
+    }
+
+    if (*out_cantidad > 0)
+    {
+        *out_sizes = malloc((*out_cantidad) * sizeof(uint32_t));
+        if (*out_sizes == NULL)
+        {
+            eliminar_paquete(respuesta);
+            return -1;
+        }
+        memcpy(*out_sizes, cursor, (*out_cantidad) * sizeof(uint32_t));
+    }
+    else
+    {
+        *out_sizes = NULL;
+    }
+
+    eliminar_paquete(respuesta);
+    return 0;
+}
+
+// Construye la lista de t_stick_info a partir de los sizes reportados por kernel_memory.
+// Calcula inicio_global acumulado (stick 0 arranca en 0, stick 1 en size_0, etc.).
+static t_list *construir_stick_info(uint32_t *sizes, uint32_t cantidad)
+{
+    t_list *lista = list_create();
+    if (lista == NULL)
+        return NULL;
+
+    uint32_t acumulado = 0;
+    for (uint32_t i = 0; i < cantidad; i++)
+    {
+        t_stick_info *info = malloc(sizeof(t_stick_info));
+        if (info == NULL)
+        {
+            list_destroy_and_destroy_elements(lista, free);
+            return NULL;
+        }
+        info->stick_id = (int)i;
+        info->inicio_global = acumulado;
+        info->tamano = sizes[i];
+        list_add(lista, info);
+        acumulado += sizes[i];
+    }
+    return lista;
+}
+
 int main(int argc, char *argv[])
 {
     if (argc < 3)
@@ -33,7 +124,19 @@ int main(int argc, char *argv[])
     char *puerto_scheduler = config_get_required(configuracion, "PORT_KERNEL_SCHEDULER");
     char *puerto_scheduler_int = config_get_required(configuracion, "PORT_KERNEL_SCHEDULER_INT");
     char *puerto_memory = config_get_required(configuracion, "PORT_KERNEL_MEMORY");
-    char *puerto_stick = config_get_required(configuracion, "PORT_MEMORY_STICK");
+    char *puertos_sticks_csv = config_get_required(configuracion, "PORTS_MEMORY_STICK");
+
+    // Parsear CSV de puertos de sticks
+    char **puertos_sticks = string_split(puertos_sticks_csv, ",");
+    int cantidad_sticks = 0;
+    while (puertos_sticks[cantidad_sticks] != NULL)
+        cantidad_sticks++;
+
+    if (cantidad_sticks == 0)
+    {
+        log_error(logger, "## PORTS_MEMORY_STICK vacío en config");
+        abort();
+    }
 
     int fd_scheduler = crear_conexion(ip_scheduler, puerto_scheduler);
     if (fd_scheduler == -1)
@@ -56,49 +159,66 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    int fd_stick = crear_conexion(ip_stick, puerto_stick);
-    if (fd_stick == -1)
+    // Handshakes con scheduler y memory antes de tocar sticks
+    if (realizar_handshake_cliente(fd_scheduler) == -1 ||
+        realizar_handshake_cliente(fd_scheduler_int) == -1 ||
+        realizar_handshake_cliente(fd_memory) == -1)
     {
-        log_error(logger, "## Error: No se pudo conectar a Memory Stick");
+        log_error(logger, "## Error en handshake con scheduler/memory");
         abort();
     }
 
-    // Handshakes — las conexiones quedan abiertas para el ciclo de instrucción
-    if (realizar_handshake_cliente(fd_scheduler) == -1)
+    // Pedirle a kernel_memory el layout (TAM_MAX_SEGMENTO + sizes de sticks)
+    uint32_t tam_max_segmento = 0;
+    uint32_t *sizes_sticks = NULL;
+    uint32_t cantidad_sticks_km = 0;
+    if (solicitar_layout(fd_memory, &tam_max_segmento, &sizes_sticks, &cantidad_sticks_km) == -1)
     {
-        close(fd_scheduler);
-        close(fd_scheduler_int);
-        close(fd_memory);
-        close(fd_stick);
+        log_error(logger, "## No se pudo obtener el layout de memoria");
         abort();
     }
 
-    if (realizar_handshake_cliente(fd_scheduler_int) == -1)
+    if (cantidad_sticks_km != (uint32_t)cantidad_sticks)
     {
-        close(fd_scheduler);
-        close(fd_scheduler_int);
-        close(fd_memory);
-        close(fd_stick);
+        log_error(logger, "## Mismatch: cpu.config lista %d sticks pero kernel_memory reporta %u registrados",
+                  cantidad_sticks, cantidad_sticks_km);
         abort();
     }
 
-    if (realizar_handshake_cliente(fd_memory) == -1)
+    log_info(logger, "## Layout recibido: TAM_MAX_SEGMENTO=%u, sticks=%u", tam_max_segmento, cantidad_sticks_km);
+
+    // Inicializar MMU con los sticks
+    t_list *sticks_info = construir_stick_info(sizes_sticks, cantidad_sticks_km);
+    free(sizes_sticks);
+    if (sticks_info == NULL)
     {
-        close(fd_scheduler);
-        close(fd_scheduler_int);
-        close(fd_memory);
-        close(fd_stick);
+        log_error(logger, "## No se pudo construir info de sticks");
         abort();
+    }
+    mmu_init(sticks_info, tam_max_segmento);
+
+    // Conectar a cada stick usando los puertos de la config
+    int *fds_sticks = malloc(cantidad_sticks * sizeof(int));
+    if (fds_sticks == NULL)
+        abort();
+
+    for (int i = 0; i < cantidad_sticks; i++)
+    {
+        fds_sticks[i] = crear_conexion(ip_stick, puertos_sticks[i]);
+        if (fds_sticks[i] == -1)
+        {
+            log_error(logger, "## Error: No se pudo conectar al Memory Stick %d (puerto %s)", i, puertos_sticks[i]);
+            abort();
+        }
+        if (realizar_handshake_cliente(fds_sticks[i]) == -1)
+        {
+            log_error(logger, "## Handshake fallido con Memory Stick %d", i);
+            abort();
+        }
+        log_info(logger, "## Conectado a Memory Stick %d (puerto %s)", i, puertos_sticks[i]);
     }
 
-    if (realizar_handshake_cliente(fd_stick) == -1)
-    {
-        close(fd_scheduler);
-        close(fd_scheduler_int);
-        close(fd_memory);
-        close(fd_stick);
-        abort();
-    }
+    string_array_destroy(puertos_sticks);
 
     // Hilo dedicado a escuchar interrupciones del Scheduler
     iniciar_listener_interrupciones(fd_scheduler_int);
@@ -151,11 +271,32 @@ int main(int argc, char *argv[])
             break;
         }
 
-        t_motivo_retorno motivo = ejecutar_ciclo(&pcb, fd_memory, fd_stick);
-        (void)motivo; // TODO: usar al guardar contexto y devolver al scheduler
-        // guardar_contexto(fd_memory, &pcb);
-        // devolver_proceso_al_scheduler(fd_scheduler, &pcb, motivo);
+        t_motivo_retorno motivo = ejecutar_ciclo(&pcb, fd_memory, fds_sticks, cantidad_sticks);
+
+        if (guardar_contexto(fd_memory, pcb.PID, pcb.registros) == -1)
+        {
+            log_error(logger, "## PID: %u - Error al guardar contexto, abortando", pcb.PID);
+            if (pcb.tabla_segmentos.entradas)
+                free(pcb.tabla_segmentos.entradas);
+            break;
+        }
+
+        devolver_proceso_al_scheduler(fd_scheduler, pcb.PID, motivo);
+
+        if (pcb.tabla_segmentos.entradas)
+            free(pcb.tabla_segmentos.entradas);
     }
+
+    // Cleanup
+    for (int i = 0; i < cantidad_sticks; i++)
+        close(fds_sticks[i]);
+    free(fds_sticks);
+    close(fd_memory);
+    close(fd_scheduler);
+    close(fd_scheduler_int);
+    mmu_destroy();
+    log_destroy(logger);
+    config_destroy(configuracion);
 
     return EXIT_SUCCESS;
 }
