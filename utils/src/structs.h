@@ -107,6 +107,11 @@ typedef enum
     CHECK_INTERRUPT,
 
     // SWAP
+    OP_SWAP_INFO,                 // swap informa a KM tamaño total y tamaño de bloque
+    OP_SWAP_LEER_BLOQUE,          // KM a swap pide leer un bloque
+    OP_SWAP_ESCRIBIR_BLOQUE,      // KM a swap pide escribir un bloque
+    OP_SWAP_RESPUESTA_LECTURA,    // swap a KM contenido leído (o status -1 si error)
+    OP_SWAP_RESPUESTA_ESCRITURA,  // swap a KM status de la escritura
 
     // IO
     OP_STDIN_REQUEST,
@@ -117,22 +122,6 @@ typedef enum
     OP_SLEEP_END
 } op_code;
 
-
-/**
- * Códigos de rol (identificación entre módulos)
- */
-typedef enum
-{
-    ROLE_CPU,
-    ROLE_CPU_INTERRUPT,
-    ROLE_KERNEL_MEMORY,
-    ROLE_MEMORY_STICK,
-    ROLE_SCHEDULER,
-    ROLE_SWAP,
-    ROLE_IO_STDIN,
-    ROLE_IO_STDOUT,
-    ROLE_IO_SLEEP,
-} role_code;
 
 /**
  * Estructura basica de un buffer
