@@ -270,24 +270,30 @@ int main(int argc, char *argv[])
             log_error(logger, "## PID: %u - No se pudo obtener contexto de kernel_memory", pid);
             break;
         }
-        // MOTIVO_SYSCALL: procesar_syscall ya guardó el contexto y devolvió el
-        // proceso al Scheduler. MOTIVO_ERROR: falla de comunicación, no hay nada
-        // que devolver. MOTIVO_QUANTUM: guardado de contexto + aviso al
-        // Scheduler pendiente (fuera de este alcance).
-        t_motivo_retorno motivo = ejecutar_ciclo(&pcb, fd_memory, fds_sticks, cantidad_sticks);
+        t_motivo_retorno motivo = ejecutar_ciclo(&pcb, fd_memory, fds_sticks, cantidad_sticks, fd_scheduler);
 
-        if (guardar_contexto(fd_memory, &pcb) == -1)
+        // MOTIVO_ERROR: falla de comunicación, no hay proceso que guardar ni devolver.
+        if (motivo == MOTIVO_ERROR)
         {
-            log_error(logger, "## PID: %u - Error al guardar contexto, abortando", pcb.PID);
             if (pcb.tabla_segmentos.entradas)
                 free(pcb.tabla_segmentos.entradas);
             break;
         }
 
-        if (motivo == MOTIVO_ERROR)
-            break;
+        // MOTIVO_SYSCALL: procesar_syscall ya guardó el contexto y devolvió el
+        // proceso al Scheduler (OP_SYSCALL); no repetir el guardado ni el aviso.
+        if (motivo != MOTIVO_SYSCALL)
+        {
+            if (guardar_contexto(fd_memory, &pcb) == -1)
+            {
+                log_error(logger, "## PID: %u - Error al guardar contexto, abortando", pcb.PID);
+                if (pcb.tabla_segmentos.entradas)
+                    free(pcb.tabla_segmentos.entradas);
+                break;
+            }
 
-        devolver_proceso_al_scheduler(fd_scheduler, pcb.PID, motivo);
+            devolver_proceso_al_scheduler(fd_scheduler, pcb.PID, motivo);
+        }
 
         if (pcb.tabla_segmentos.entradas)
             free(pcb.tabla_segmentos.entradas);

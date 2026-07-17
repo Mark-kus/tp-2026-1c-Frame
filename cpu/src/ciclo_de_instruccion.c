@@ -21,7 +21,7 @@ static int es_syscall(t_instruccion tipo)
     }
 }
 
-t_motivo_retorno ejecutar_ciclo(t_PCB *pcb, int fd_memory, int *fds_sticks, int cantidad_sticks)
+t_motivo_retorno ejecutar_ciclo(t_PCB *pcb, int fd_memory, int *fds_sticks, int cantidad_sticks, int fd_scheduler)
 {
     (void)fds_sticks; // Se usarán en execute_memoria (MOV_IN/OUT, próxima iteración)
     (void)cantidad_sticks;
