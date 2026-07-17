@@ -1,10 +1,14 @@
 #include "memoria.h"
 
+// Verficiar que el rango especificado es valido
+
 static int rango_valido(t_memoria_stick *memoria, uint32_t direccion_fisica, uint32_t cantidad_bytes)
 {
     uint64_t fin = (uint64_t)direccion_fisica + (uint64_t)cantidad_bytes;
     return fin <= memoria->size_bytes;
 }
+
+// Crear espacio de memoria, simulando ser un stick
 
 t_memoria_stick *memoria_stick_crear(uint32_t size_bytes, uint32_t memory_delay_ms)
 {
@@ -38,6 +42,8 @@ t_memoria_stick *memoria_stick_crear(uint32_t size_bytes, uint32_t memory_delay_
     return memoria;
 }
 
+// Liberar espacio de memoria
+
 void memoria_stick_destruir(t_memoria_stick *memoria)
 {
     if (memoria == NULL)
@@ -49,6 +55,8 @@ void memoria_stick_destruir(t_memoria_stick *memoria)
     free(memoria->base);
     free(memoria);
 }
+
+// Escribir en el espacio de memoria
 
 int memoria_stick_escribir(t_memoria_stick *memoria, uint32_t direccion_fisica, uint32_t cantidad_bytes, const void *datos)
 {
@@ -80,6 +88,8 @@ int memoria_stick_escribir(t_memoria_stick *memoria, uint32_t direccion_fisica, 
 
     return 0;
 }
+
+// Leer en el espacio de memoria
 
 int memoria_stick_leer(t_memoria_stick *memoria, uint32_t direccion_fisica, uint32_t cantidad_bytes, void **datos_leidos)
 {

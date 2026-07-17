@@ -1,0 +1,17 @@
+#ifndef ATENDER_CPU_H_
+#define ATENDER_CPU_H_
+
+#include <stdlib.h>
+#include <string.h>
+#include <commons/string.h>
+#include <conexiones.h>
+#include <mensajes.h>
+#include "gestor_instrucciones.h"
+#include "gestor_contexto.h"
+#include <commons/log.h>
+
+extern t_log *logger;
+
+void *atender_cpu(void *fd_conexion_ptr);
+
+#endif
