@@ -49,3 +49,42 @@ int solicitar_contexto(int fd_memory, uint32_t pid, t_PCB *pcb)
     log_info(logger, "## PID: %u - Contexto recibido (PC=%u)", pid, pcb->registros.PC);
     return 0;
 }
+
+int guardar_contexto(int fd_memory, t_PCB *pcb)
+{
+    uint32_t size = sizeof(uint32_t) + sizeof(t_registros);
+    void *stream = malloc(size);
+    if (stream == NULL)
+    {
+        log_error(logger, "## PID: %u - Error al alocar stream para guardar contexto", pcb->PID);
+        return -1;
+    }
+
+    memcpy(stream, &pcb->PID, sizeof(uint32_t));
+    memcpy((char *)stream + sizeof(uint32_t), &pcb->registros, sizeof(t_registros));
+
+    if (enviar_y_eliminar_paquete(fd_memory, OP_GUARDAR_CONTEXTO, stream, size) == -1)
+    {
+        log_error(logger, "## PID: %u - Error al enviar OP_GUARDAR_CONTEXTO", pcb->PID);
+        return -1;
+    }
+
+    t_paquete *respuesta = recibir_paquete_socket(fd_memory);
+    if (respuesta == NULL)
+    {
+        log_error(logger, "## PID: %u - Error al recibir confirmación de contexto guardado", pcb->PID);
+        return -1;
+    }
+
+    if (respuesta->codigo_operacion != OP_OK)
+    {
+        log_error(logger, "## PID: %u - Opcode inesperado al guardar contexto: %d", pcb->PID, respuesta->codigo_operacion);
+        eliminar_paquete(respuesta);
+        return -1;
+    }
+
+    eliminar_paquete(respuesta);
+
+    log_debug(logger, "## PID: %u - Contexto guardado (PC=%u)", pcb->PID, pcb->registros.PC);
+    return 0;
+}
