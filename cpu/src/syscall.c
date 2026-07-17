@@ -42,8 +42,8 @@ static char **resolver_argumentos(t_instruccion_decodificada instruccion, t_PCB 
     for (int i = 0; i < instruccion.cantidad_argumentos; i++)
     {
         char *valor_resuelto = necesita_resolucion
-                                    ? resolver_valor_registro(instruccion.argumentos[i], pcb)
-                                    : NULL;
+                                   ? resolver_valor_registro(instruccion.argumentos[i], pcb)
+                                   : NULL;
 
         argumentos[i] = (valor_resuelto != NULL) ? valor_resuelto : strdup(instruccion.argumentos[i]);
     }
@@ -90,12 +90,12 @@ static char *unir_argumentos_para_log(char **argumentos, int cantidad)
 // [uint32_t PID][uint32_t largo_nombre][nombre][uint32_t cant_argumentos]
 //   por cada argumento: [uint32_t largo_arg][arg]
 static void *armar_payload_syscall(t_PCB *pcb, const char *nombre_syscall,
-                                    char **argumentos, int cantidad_argumentos,
-                                    uint32_t *size_out)
+                                   char **argumentos, int cantidad_argumentos,
+                                   uint32_t *size_out)
 {
     uint32_t largo_nombre = (uint32_t)strlen(nombre_syscall);
 
-    uint32_t size = sizeof(uint32_t)                 // PID
+    uint32_t size = sizeof(uint32_t)                  // PID
                     + sizeof(uint32_t) + largo_nombre // nombre
                     + sizeof(uint32_t);               // cant_argumentos
 
@@ -158,7 +158,7 @@ int procesar_syscall(t_instruccion_decodificada instruccion, t_PCB *pcb, int fd_
 
     uint32_t size;
     void *stream = armar_payload_syscall(pcb, nombre_syscall, argumentos_resueltos,
-                                          instruccion.cantidad_argumentos, &size);
+                                         instruccion.cantidad_argumentos, &size);
 
     liberar_argumentos_resueltos(argumentos_resueltos, instruccion.cantidad_argumentos);
 

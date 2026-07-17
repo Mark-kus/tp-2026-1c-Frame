@@ -129,10 +129,8 @@ int guardar_contexto(int fd_memory, t_PCB *pcb)
 
 // Notifica al scheduler que el proceso terminó su turno de CPU.
 // Mapeo de motivos → op_codes del scheduler:
-//   MOTIVO_EXIT      → CPU_FINISH       (proceso terminado normalmente)
 //   MOTIVO_SEG_FAULT → CPU_FINISH       (el scheduler lo finaliza con motivo SEG_FAULT)
 //   MOTIVO_QUANTUM   → CHECK_INTERRUPT  (desalojado por fin de quantum)
-//   MOTIVO_SYSCALL   → CHECK_INTERRUPT  (bloqueado por syscall)
 // Payload: [uint32_t PID]
 void devolver_proceso_al_scheduler(int fd_scheduler, uint32_t pid, t_motivo_retorno motivo)
 {
