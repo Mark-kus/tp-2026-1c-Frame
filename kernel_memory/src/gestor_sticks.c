@@ -1,7 +1,7 @@
 #include "gestor_sticks.h"
 
 // --- VARIABLES GLOBALES PARA LOS CLOSURES ---
-int puerto_a_borrar;
+int fd_a_borrar;
 int numero_a_buscar;
 
 pthread_mutex_t mutex_lista;
@@ -52,9 +52,9 @@ void agregar_stick(t_list *lista, char *ip, int puerto, int tamanio, int fd)
 // --- 2. ELIMINAR UN stick ESPECÍFICO ---
 
 /**
- * @brief Función auxiliar (closure) utilizada internamente para buscar un stick por su puerto.
+ * @brief Función auxiliar (closure) utilizada internamente para buscar un stick por su fd.
  *
- * Compara el puerto del stick iterado con la variable global 'puerto_a_borrar'.
+ * Compara el puerto del stick iterado con la variable global 'fd_a_borrar'.
  *
  * @param ptr Puntero genérico al stick actual de la iteración.
  * @return true Si el puerto coincide.
@@ -63,7 +63,7 @@ void agregar_stick(t_list *lista, char *ip, int puerto, int tamanio, int fd)
 static bool _es_el_stick_a_borrar(void *ptr)
 {
     t_stick *stick = (t_stick *)ptr;
-    return stick->puerto == puerto_a_borrar;
+    return stick->fd == fd_a_borrar;
 }
 
 /**
@@ -81,12 +81,12 @@ static void destruir_stick(void *ptr)
     free(stick);
 }
 
-void eliminar_stick_por_puerto(t_list *lista, int puerto)
+void eliminar_stick_por_fd(t_list *lista, int fd)
 {
     // Bloqueamos DESDE el momento en que asignamos la variable global
     pthread_mutex_lock(&mutex_lista);
 
-    puerto_a_borrar = puerto;
+    fd_a_borrar = fd;
     list_remove_and_destroy_by_condition(lista, _es_el_stick_a_borrar, destruir_stick);
 
     // Desbloqueamos una vez que la eliminación y el uso del closure terminaron

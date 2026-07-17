@@ -4,7 +4,7 @@
 // Definir logger como variable global
 t_log *logger;
 t_list *sticks_conectados;
-int fd_scheduler;
+int fd_scheduler = -1;
 
 int main(int argc, char *argv[])
 {
