@@ -11,12 +11,20 @@ static void *atender_interrupciones(void *server_fd_ptr)
         if (cliente_fd == -1)
             continue;
 
-        if (procesar_handshake_servidor(cliente_fd) == -1)
+        role_code rol_cliente;
+        if (_procesar_handshake_servidor(cliente_fd, &rol_cliente) == -1)
         {
             log_error(logger, "Handshake de interrupciones fallido; cerrando cliente_fd");
             close(cliente_fd);
             continue;
         }
+        if (rol_cliente != ROLE_CPU_INTERRUPT)
+        {
+            log_warning(logger, "Rol inesperado en puerto de interrupciones: %d", rol_cliente);
+            close(cliente_fd);
+            continue;
+        }
+        log_info(logger, "CPU (interrupciones) conectada");
     }
 
     return NULL;

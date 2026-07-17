@@ -1,3 +1,6 @@
+#ifndef GESTOR_SEGMENTOS_H_
+#define GESTOR_SEGMENTOS_H_
+
 #include <stdlib.h>
 #include <stdbool.h>
 #include <pthread.h>
@@ -11,8 +14,6 @@ typedef struct
     int base;
     int tamanio;
 } t_segmento;
-
-#include "gestor_segmentos.h"
 
 // --- VARIABLES GLOBALES PARA LOS CLOSURES ---
 int pid_a_borrar;
@@ -60,3 +61,5 @@ void eliminar_segmento_por_ids(t_list *lista, int pid, int id_segmento);
  * @param lista Puntero a la tabla de segmentos.
  */
 void compactar_memoria(t_list *lista);
+
+#endif

@@ -17,6 +17,7 @@ typedef enum
     MOTIVO_QUANTUM,
     MOTIVO_SYSCALL,
     MOTIVO_EXIT,
+    MOTIVO_SEG_FAULT,
 } t_motivo_retorno;
 
 extern sem_t sem_interrupcion;
