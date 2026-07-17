@@ -2,6 +2,8 @@
 
 // Definir logger como variable global
 t_log *logger;
+t_list *sticks_conectados;
+int fd_scheduler;
 
 int main(int argc, char *argv[])
 {
@@ -33,6 +35,9 @@ int main(int argc, char *argv[])
     gestor_instrucciones_init(scripts_basepath);
     log_info(logger, "Scripts basepath configurado: %s", scripts_basepath);
 
+    inicializar_semaforos();
+    sticks_conectados = inicializar_lista();
+
     char *puerto_escucha = config_get_required(config, "PORT_KERNEL_MEMORY");
     int fd_escucha = iniciar_servidor(puerto_escucha);
     if (fd_escucha == -1)
@@ -49,7 +54,6 @@ int main(int argc, char *argv[])
         log_info(logger, "Servidor listo para recibir al cliente");
     }
 
-    // Loop principal
     while (1)
     {
         pthread_t thread;
@@ -59,22 +63,102 @@ int main(int argc, char *argv[])
             continue;
         }
 
-        *fd_conexion_ptr = esperar_cliente(fd_escucha);
+        char ip_cliente[INET_ADDRSTRLEN];
+        uint16_t puerto_cliente;
+
+        *fd_conexion_ptr = esperar_cliente_info(fd_escucha, ip_cliente, &puerto_cliente);
         if (*fd_conexion_ptr == -1)
         {
             free(fd_conexion_ptr);
             continue;
         }
 
-        if (pthread_create(&thread,
-                           NULL,
-                           atender_sock,
-                           fd_conexion_ptr) != 0)
+        role_code rol_cliente;
+        if (_procesar_handshake_servidor(*fd_conexion_ptr, &rol_cliente) == -1)
         {
             close(*fd_conexion_ptr);
             free(fd_conexion_ptr);
             continue;
         }
+
+        void *(*handler)(void *) = NULL;
+        void *thread_args = NULL;
+
+        switch (rol_cliente)
+        {
+        case ROLE_CPU:
+            log_info(logger, "Cliente conectado: CPU");
+            handler = atender_cpu;
+            thread_args = fd_conexion_ptr;
+            break;
+
+        case ROLE_KERNEL_SCHEDULER:
+            log_info(logger, "Cliente conectado: Scheduler");
+
+            void wait_fd_scheduler();
+            fd_scheduler = *fd_conexion_ptr;
+            void signal_fd_scheduler();
+
+            handler = atender_scheduler;
+            thread_args = fd_conexion_ptr;
+            break;
+
+        case ROLE_MEMORY_STICK:
+        {
+            log_info(logger, "Cliente conectado: Stick");
+            handler = atender_stick;
+
+            t_stick_args *args = malloc(sizeof(t_stick_args));
+            if (args == NULL)
+            {
+                log_error(logger, "No se pudo reservar memoria para los argumentos del stick");
+                close(*fd_conexion_ptr);
+                free(fd_conexion_ptr);
+                continue;
+            }
+
+            args->fd = *fd_conexion_ptr;
+            strcpy(args->ip, ip_cliente);
+            args->puerto = puerto_cliente;
+
+            free(fd_conexion_ptr);
+
+            thread_args = args;
+            break;
+        }
+
+        case ROLE_SWAP:
+            log_info(logger, "Cliente conectado: Swap");
+            handler = atender_swap;
+            thread_args = fd_conexion_ptr;
+            break;
+
+        default:
+            log_warning(logger, "Se rechazó una conexión con rol desconocido (%d)", rol_cliente);
+            close(*fd_conexion_ptr);
+            free(fd_conexion_ptr);
+            continue;
+        }
+
+        if (pthread_create(&thread, NULL, handler, thread_args) != 0)
+        {
+            log_error(logger, "No se pudo crear el hilo para el rol %d", rol_cliente);
+
+            if (rol_cliente == ROLE_MEMORY_STICK)
+            {
+                t_stick_args *args = thread_args;
+                close(args->fd);
+                free(args);
+            }
+            else
+            {
+                close(*fd_conexion_ptr);
+                free(fd_conexion_ptr);
+            }
+
+            continue;
+        }
+
         pthread_detach(thread);
     }
 

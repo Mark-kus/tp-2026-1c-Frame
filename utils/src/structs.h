@@ -94,18 +94,19 @@ typedef enum
     OP_FETCH_INSTRUCCION,     // CPU -> KM: pide instrucción [PID, PC]
     OP_RESPUESTA_INSTRUCCION, // KM -> CPU: responde con string de instrucción
     OP_PSEUDOCODE_READ,
+    OP_AGREGAR_STICK,
 
-    // MEMORY
+    // MEMORY STICKS
     OP_MEMORY_READ,
     OP_MEMORY_WRITE,
-    OP_MEMORY_CREATE_SEGMENT,
 
     // SCHEDULLER
     CPU_RUNING,
     CPU_FINISH,
     EXECUTE_PROCESS,
     CHECK_INTERRUPT,
-
+    OP_INFORMAR_TAMANIO,
+    OP_INFORMAR_CORRUPCION,
     // SWAP
 
     // IO
@@ -117,7 +118,6 @@ typedef enum
     OP_SLEEP_END
 } op_code;
 
-
 /**
  * Códigos de rol (identificación entre módulos)
  */
@@ -127,7 +127,7 @@ typedef enum
     ROLE_CPU_INTERRUPT,
     ROLE_KERNEL_MEMORY,
     ROLE_MEMORY_STICK,
-    ROLE_SCHEDULER,
+    ROLE_KERNEL_SCHEDULER,
     ROLE_SWAP,
     ROLE_IO_STDIN,
     ROLE_IO_STDOUT,
