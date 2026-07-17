@@ -47,6 +47,7 @@ typedef struct
     uint32_t PC;  // Program Counter, indica la próxima instrucción a ejecutar (4 bytes)
 } t_registros;
 
+// TODO: Chequear corroboracion cuando terminado el KMemory
 /**
  * Entrada de la tabla de segmentos de un proceso
  */
@@ -71,12 +72,12 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t PID;                    // Process ID (autoincremental, comienza en 0)
-    uint32_t prioridad_heredada;     // Prioridad heredada del proceso
-    uint32_t prioridad_original;     // Prioridad original del proceso
-    t_estado_proceso estado;         // Estado actual del proceso
-    t_registros registros;           // Registros de la CPU del proceso
-    char *path_instrucciones;        // Path del archivo de instrucciones
+    uint32_t PID;                      // Process ID (autoincremental, comienza en 0)
+    uint32_t prioridad_heredada;       // Prioridad heredada del proceso
+    uint32_t prioridad_original;       // Prioridad original del proceso
+    t_estado_proceso estado;           // Estado actual del proceso
+    t_registros registros;             // Registros de la CPU del proceso
+    char *path_instrucciones;          // Path del archivo de instrucciones
     t_tabla_segmentos tabla_segmentos; // Tabla de segmentos (solo poblada en CPU)
 } t_PCB;
 
