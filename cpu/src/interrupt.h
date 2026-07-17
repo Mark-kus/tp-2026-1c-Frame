@@ -15,8 +15,9 @@ typedef enum
 {
     MOTIVO_SIN_INTERRUPCION,
     MOTIVO_QUANTUM,
-    MOTIVO_SYSCALL,
-    MOTIVO_EXIT,
+    MOTIVO_SYSCALL, // Incluye EXIT: el Scheduler decide qué hacer según el nombre de la syscall
+    MOTIVO_ERROR,   // Falla de comunicación (ej. fetch), no hay proceso que devolver
+    MOTIVO_SEG_FAULT,
 } t_motivo_retorno;
 
 extern sem_t sem_interrupcion;
