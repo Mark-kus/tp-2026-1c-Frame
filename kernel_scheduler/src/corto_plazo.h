@@ -38,27 +38,9 @@ typedef struct {
 } t_interruption;
 
 typedef struct {
-
-    int nivel_de_prioridad;
-    t_algoritmo_planificacion algoritmo_de_la_cola;
-
-    union {
-        config_cola_FIFO fifo;
-        config_cola_RR rr;
-    } config;
-
-    t_list* cola_cmn;
-} config_cola_CMN;
-    
-// Configuraciónes de la tabla de CMN -------------------------------------
-typedef struct {
-
-    config_cola_CMN* colas;
-
+    bool desalojo_habilitado;
     int cantidad_niveles_prioridad;
-
-    int desalojo_habilitado;
-
+    int* quantums_por_nivel;
 } config_tabla_CMN;
 
 // Planificador global ------------------------------------------------------
@@ -117,7 +99,7 @@ void* loop_planificador(void* arg);
 void iniciar_cpus();
 
 extern t_log* logger;
-extern t_planificador* planificador; // el planificador sera una variable global en main.c para que pueda ser accedida por las funciones de ejecución y desalojo
+extern t_planificador* planificador; 
 extern t_list* listado_cpus;
 
 #endif
