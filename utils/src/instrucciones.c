@@ -42,3 +42,48 @@ t_instruccion string_a_instruccion(char *str)
 
     return -1;
 }
+
+const char *instruccion_a_string(t_instruccion tipo)
+{
+    switch (tipo)
+    {
+    case INST_NOOP:
+        return "NOOP";
+    case INST_SET:
+        return "SET";
+    case INST_SUM:
+        return "SUM";
+    case INST_SUB:
+        return "SUB";
+    case INST_JNZ:
+        return "JNZ";
+    case INST_EXIT:
+        return "EXIT";
+    case INST_SLEEP:
+        return "SLEEP";
+    case INST_STDOUT:
+        return "STDOUT";
+    case INST_STDIN:
+        return "STDIN";
+    case INST_MOV_IN:
+        return "MOV_IN";
+    case INST_MOV_OUT:
+        return "MOV_OUT";
+    case INST_COPY_MEM:
+        return "COPY_MEM";
+    case INST_MUTEX_CREATE:
+        return "MUTEX_CREATE";
+    case INST_MUTEX_LOCK:
+        return "MUTEX_LOCK";
+    case INST_MUTEX_UNLOCK:
+        return "MUTEX_UNLOCK";
+    case INST_MEM_ALLOC:
+        return "MEM_ALLOC";
+    case INST_MEM_FREE:
+        return "MEM_FREE";
+    case INST_INIT_PROC:
+        return "INIT_PROC";
+    default:
+        return NULL;
+    }
+}
