@@ -68,6 +68,40 @@ int esperar_cliente(int socket_servidor)
 	return socket_cliente;
 }
 
+int esperar_cliente_info(int socket_servidor, char *ip_cliente, uint16_t *puerto_cliente)
+{
+	struct sockaddr_in direccion_cliente;
+	socklen_t tamanio = sizeof(direccion_cliente);
+
+	int socket_cliente = accept(
+		socket_servidor,
+		(struct sockaddr *)&direccion_cliente,
+		&tamanio);
+
+	if (socket_cliente == -1)
+	{
+		log_error(logger, "Error al aceptar un cliente");
+		return -1;
+	}
+
+	if (ip_cliente != NULL)
+	{
+		inet_ntop(AF_INET,
+				  &direccion_cliente.sin_addr,
+				  ip_cliente,
+				  INET_ADDRSTRLEN);
+	}
+
+	if (puerto_cliente != NULL)
+	{
+		*puerto_cliente = ntohs(direccion_cliente.sin_port);
+	}
+
+	log_info(logger, "Se conectó un cliente");
+
+	return socket_cliente;
+}
+
 int crear_conexion(char *ip, char *puerto)
 {
 	struct addrinfo hints;
@@ -140,6 +174,35 @@ int realizar_handshake_cliente(int socket_fd)
 	return -1;
 }
 
+int _realizar_handshake_cliente(int socket_fd, role_code rol)
+{
+	ssize_t bytes;
+	int32_t result;
+
+	bytes = send(socket_fd, &rol, sizeof(role_code), 0);
+	if (bytes <= 0)
+	{
+		log_error(logger, "Error al enviar handshake al servidor");
+		return -1;
+	}
+
+	bytes = recv(socket_fd, &result, sizeof(int32_t), MSG_WAITALL);
+	if (bytes <= 0)
+	{
+		log_error(logger, "Error al recibir respuesta de handshake del servidor (broken pipe)");
+		return -1;
+	}
+
+	if (result == 0)
+	{
+		log_info(logger, "Handshake exitoso con servidor");
+		return 0;
+	}
+
+	log_error(logger, "Error en el handshake con servidor");
+	return -1;
+}
+
 int procesar_handshake_servidor(int socket_fd)
 {
 	ssize_t bytes;
@@ -180,6 +243,28 @@ int procesar_handshake_servidor(int socket_fd)
 	}
 
 	return -1;
+}
+
+int _procesar_handshake_servidor(int socket_fd, role_code *rol_cliente)
+{
+	ssize_t bytes;
+	int32_t resultado_ok = 0;
+
+	bytes = recv(socket_fd, rol_cliente, sizeof(role_code), MSG_WAITALL);
+	if (bytes <= 0)
+	{
+		log_error(logger, "Error al recibir handshake del cliente");
+		return -1;
+	}
+
+	bytes = send(socket_fd, &resultado_ok, sizeof(int32_t), 0);
+	if (bytes <= 0)
+	{
+		log_error(logger, "Error al enviar resultado OK del handshake");
+		return -1;
+	}
+
+	return 0;
 }
 
 char *config_get_required(t_config *config, char *key)

@@ -1,0 +1,82 @@
+#ifndef GESTOR_STICKS_H_
+#define GESTOR_STICKS_H_
+
+#include <stdlib.h>
+#include <stdbool.h>
+#include <commons/collections/list.h>
+#include <commons/string.h>
+#include <commons/log.h>
+#include <pthread.h>
+#include <stdint.h>
+
+extern t_log *logger;
+
+typedef struct
+{
+    char *ip;
+    int puerto;
+    int base_global;
+    int tamanio;
+    int fd;
+} t_stick;
+
+/**
+ * @brief Crea e inicializa la estructura de la lista y el semáforo (Mutex) para acceso concurrente.
+ *
+ * Hace uso de list_create() de la biblioteca commons.
+ *
+ * @return t_list* Retorna un puntero a la nueva lista vacía.
+ */
+t_list *inicializar_lista();
+
+/**
+ * @brief Agrega un nuevo stick al final de la lista calculando su base global automáticamente (thread-safe).
+ *
+ * Verifica si la lista contiene sticks usando list_is_empty(). Si está vacía, la base inicial es 0.
+ * En caso contrario, obtiene el último stick con list_get() y calcula la nueva base sumando
+ * la base_global y el tamanio de dicho stick. Todo el bloque está protegido por Mutex.
+ *
+ * @param lista Puntero a la lista donde se agregará el stick.
+ * @param ip Cadena de caracteres que representa la dirección IP.
+ * @param puerto Número de puerto del stick.
+ * @param tamanio Tamaño total del rango que abarcará el nuevo stick.
+ * @param fd File descriptor del socket asociado al stick.
+ */
+void agregar_stick(t_list *lista, char *ip, int puerto, int tamanio, int fd);
+
+/**
+ * @brief Elimina y destruye un stick específico de la lista buscando por su fd (thread-safe).
+ *
+ * Utiliza list_remove_and_destroy_by_condition() para iterar de manera segura
+ * mediante Mutex y liberar la memoria automáticamente usando 'destruir_stick' al encontrar coincidencia.
+ *
+ * @param lista Puntero a la lista original.
+ * @param fd El número de fd del stick que se desea eliminar.
+ */
+void eliminar_stick_por_fd(t_list *lista, int fd);
+
+/**
+ * @brief Busca y retorna el primer stick cuyo rango incluya al número pasado por parámetro (thread-safe).
+ *
+ * Utiliza list_find() [8, 9] para iterar la lista protegida por Mutex evaluando si el
+ * número entra en el bloque (base <= número < base + tamaño).
+ *
+ * @param lista Puntero a la lista donde se va a buscar.
+ * @param numero El número que se desea verificar en los rangos.
+ * @return t_stick* Puntero al stick encontrado. Retorna NULL si ningún rango abarca el número.
+ */
+t_stick *buscar_stick_por_rango(t_list *lista, int numero);
+
+/**
+ * @brief Destruye la lista por completo, liberando la memoria restante y el semáforo.
+ *
+ * Utiliza list_destroy_and_destroy_elements() [1, 10] invocando la función destructora
+ * por cada stick que aún permanezca en la estructura. Finalmente destruye el Mutex.
+ *
+ * @param lista Puntero a la lista que será destruida.
+ */
+void destruir_lista(t_list *lista);
+
+void calcular_memoria_total(t_list *lista, uint32_t *memoria_total);
+
+#endif

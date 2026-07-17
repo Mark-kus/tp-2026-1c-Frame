@@ -2,6 +2,8 @@
 
 t_log *logger;
 
+// Convertir tamanio de str a int
+
 static uint32_t parsear_tamanio(const char *tamanio_str)
 {
     errno = 0;
@@ -16,39 +18,10 @@ static uint32_t parsear_tamanio(const char *tamanio_str)
     return (uint32_t)valor;
 }
 
-// TODO: Reemplazar esta función dentro de la que existe en utils cuando se decida migrar todos los módulos a este formato
-
-int realizar_handshake_cliente(int socket_fd, role_code rol)
-{
-    ssize_t bytes;
-    int32_t result;
-
-    bytes = send(socket_fd, &rol, sizeof(role_code), 0);
-    if (bytes <= 0)
-    {
-        log_error(logger, "Error al enviar handshake al servidor");
-        return -1;
-    }
-
-    bytes = recv(socket_fd, &result, sizeof(int32_t), MSG_WAITALL);
-    if (bytes <= 0)
-    {
-        log_error(logger, "Error al recibir respuesta de handshake del servidor (broken pipe)");
-        return -1;
-    }
-
-    if (result == 0)
-    {
-        log_info(logger, "Handshake exitoso con servidor");
-        return 0;
-    }
-
-    log_error(logger, "Error en el handshake con servidor");
-    return -1;
-}
-
 int main(int argc, char *argv[])
 {
+    // Configuraciones necesarias para el funcionamiento
+
     if (argc != 3)
     {
         fprintf(stderr, "Uso: %s [Archivo Config] [Tamanio en Bytes]\n", argv[0]);
@@ -110,6 +83,8 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
+    // Conectarse con KM e informarle tamanio de memoria
+
     int fd_kernel_memory = crear_conexion(ip_kernel_memory, port_kernel_memory);
     if (fd_kernel_memory == -1)
     {
@@ -122,7 +97,7 @@ int main(int argc, char *argv[])
 
     log_info(logger, "## Conectado a Kernel Memory");
 
-    if (realizar_handshake_cliente(fd_kernel_memory, ROLE_MEMORY_STICK) == -1)
+    if (_realizar_handshake_cliente(fd_kernel_memory, ROLE_MEMORY_STICK) == -1)
     {
         log_error(logger, "Handshake fallido con Kernel Memory");
         close(fd_kernel_memory);
@@ -132,7 +107,7 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    if (notificar_tamano_a_kernel_memory(fd_kernel_memory, tamanio_memoria) != 0)
+    if (notificar_tamanio_a_kernel_memory(fd_kernel_memory, tamanio_memoria) != 0)
     {
         close(fd_kernel_memory);
         memoria_stick_destruir(memoria);
@@ -140,6 +115,38 @@ int main(int argc, char *argv[])
         log_destroy(logger);
         return EXIT_FAILURE;
     }
+
+    // Atender peticiones de KM
+
+    t_atender_args *args = malloc(sizeof(t_atender_args));
+    if (args == NULL)
+    {
+        log_error(logger, "No se pudo reservar argumentos para hilo de Kernel Memory");
+        close(fd_kernel_memory);
+        memoria_stick_destruir(memoria);
+        config_destroy(config);
+        log_destroy(logger);
+        abort();
+        ;
+    }
+
+    args->fd = fd_kernel_memory;
+    args->memoria = memoria;
+
+    pthread_t thread_kernel_memory;
+    if (pthread_create(&thread_kernel_memory, NULL, atender_sock, args) != 0)
+    {
+        log_error(logger, "No se pudo crear hilo de atencion para Kernel Memory %d", fd_kernel_memory);
+        close(fd_kernel_memory);
+        free(args);
+        memoria_stick_destruir(memoria);
+        config_destroy(config);
+        log_destroy(logger);
+        abort();
+    }
+    pthread_detach(thread_kernel_memory);
+
+    // Iniciar servidor para atender CPUs
 
     int fd_escucha = iniciar_servidor(port_memory_stick);
     if (fd_escucha == -1)
@@ -151,6 +158,7 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
+    log_info(logger, "Esperando CPUs");
     while (1)
     {
         int fd_cpu = esperar_cliente(fd_escucha);
@@ -161,23 +169,23 @@ int main(int argc, char *argv[])
 
         log_info(logger, "## CPU %d Conectada", fd_cpu);
 
-        t_atender_cpu_args *args = malloc(sizeof(t_atender_cpu_args));
-        if (args == NULL)
+        t_atender_args *args_cpu = malloc(sizeof(t_atender_args));
+        if (args_cpu == NULL)
         {
             log_error(logger, "No se pudo reservar argumentos para hilo de CPU");
             close(fd_cpu);
             continue;
         }
 
-        args->fd_cpu = fd_cpu;
-        args->memoria = memoria;
+        args_cpu->fd = fd_cpu;
+        args_cpu->memoria = memoria;
 
         pthread_t thread_cpu;
-        if (pthread_create(&thread_cpu, NULL, atender_sock, args) != 0)
+        if (pthread_create(&thread_cpu, NULL, atender_sock, args_cpu) != 0)
         {
             log_error(logger, "No se pudo crear hilo de atencion para CPU %d", fd_cpu);
             close(fd_cpu);
-            free(args);
+            free(args_cpu);
             continue;
         }
 

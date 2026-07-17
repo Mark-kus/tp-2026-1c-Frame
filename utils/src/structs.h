@@ -47,18 +47,38 @@ typedef struct
     uint32_t PC;  // Program Counter, indica la próxima instrucción a ejecutar (4 bytes)
 } t_registros;
 
+// TODO: Chequear corroboracion cuando terminado el KMemory
+/**
+ * Entrada de la tabla de segmentos de un proceso
+ */
+typedef struct
+{
+    uint32_t base_global; // Dirección física global donde arranca el segmento
+    uint32_t tamano;      // Tamaño real del segmento (<= TAM_MAX_SEGMENTO)
+} t_entrada_segmento;
+
+/**
+ * Tabla de segmentos de un proceso
+ */
+typedef struct
+{
+    t_entrada_segmento *entradas; // Array de entradas
+    uint32_t cantidad;            // Cantidad de segmentos
+} t_tabla_segmentos;
+
 /**
  * Estructura que representa un Process Control Block (PCB)
  * Contiene toda la información de un proceso
  */
 typedef struct
 {
-    uint32_t PID;                // Process ID (autoincremental, comienza en 0)
-    uint32_t prioridad_heredada; // Prioridad heredada del proceso
-    uint32_t prioridad_original; // Prioridad original del proceso
-    t_estado_proceso estado;     // Estado actual del proceso
-    t_registros registros;       // Registros de la CPU del proceso
-    char *path_instrucciones;    // Path del archivo de instrucciones
+    uint32_t PID;                      // Process ID (autoincremental, comienza en 0)
+    uint32_t prioridad_heredada;       // Prioridad heredada del proceso
+    uint32_t prioridad_original;       // Prioridad original del proceso
+    t_estado_proceso estado;           // Estado actual del proceso
+    t_registros registros;             // Registros de la CPU del proceso
+    char *path_instrucciones;          // Path del archivo de instrucciones
+    t_tabla_segmentos tabla_segmentos; // Tabla de segmentos (solo poblada en CPU)
 } t_PCB;
 
 // Helper: convierte un estado a su nombre legible para logs
@@ -94,18 +114,20 @@ typedef enum
     OP_FETCH_INSTRUCCION,     // CPU -> KM: pide instrucción [PID, PC]
     OP_RESPUESTA_INSTRUCCION, // KM -> CPU: responde con string de instrucción
     OP_PSEUDOCODE_READ,
+    OP_MEMORY_LAYOUT_REQUEST, // CPU -> KM: pide TAM_MAX_SEGMENTO + sizes de sticks registrados
+    OP_AGREGAR_STICK,
 
-    // MEMORY
+    // MEMORY STICKS
     OP_MEMORY_READ,
     OP_MEMORY_WRITE,
-    OP_MEMORY_CREATE_SEGMENT,
 
     // SCHEDULLER
     CPU_RUNING,
     CPU_FINISH,
     EXECUTE_PROCESS,
     CHECK_INTERRUPT,
-
+    OP_INFORMAR_TAMANIO,
+    OP_INFORMAR_CORRUPCION,
     // SWAP
     OP_SWAP_INFO,                 // swap informa a KM tamaño total y tamaño de bloque
     OP_SWAP_LEER_BLOQUE,          // KM a swap pide leer un bloque
@@ -122,6 +144,21 @@ typedef enum
     OP_SLEEP_END
 } op_code;
 
+/**
+ * Códigos de rol (identificación entre módulos)
+ */
+typedef enum
+{
+    ROLE_CPU,
+    ROLE_CPU_INTERRUPT,
+    ROLE_KERNEL_MEMORY,
+    ROLE_MEMORY_STICK,
+    ROLE_KERNEL_SCHEDULER,
+    ROLE_SWAP,
+    ROLE_IO_STDIN,
+    ROLE_IO_STDOUT,
+    ROLE_IO_SLEEP,
+} role_code;
 
 /**
  * Estructura basica de un buffer
