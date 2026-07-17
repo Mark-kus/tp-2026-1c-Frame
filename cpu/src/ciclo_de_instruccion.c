@@ -1,4 +1,5 @@
 #include "ciclo_de_instruccion.h"
+#include "mmu.h"
 
 static int es_syscall(t_instruccion tipo)
 {
@@ -6,9 +7,7 @@ static int es_syscall(t_instruccion tipo)
     case INST_SLEEP:
     case INST_STDOUT:
     case INST_STDIN:
-    case INST_MOV_IN:
-    case INST_MOV_OUT:
-    case INST_COPY_MEM:
+    // MOV_IN, MOV_OUT y COPY_MEM ya NO son syscalls: los maneja la MMU + execute_memoria
     case INST_MUTEX_CREATE:
     case INST_MUTEX_LOCK:
     case INST_MUTEX_UNLOCK:
@@ -21,8 +20,10 @@ static int es_syscall(t_instruccion tipo)
     }
 }
 
-t_motivo_retorno ejecutar_ciclo(t_PCB *pcb, int fd_memory, int fd_stick)
+t_motivo_retorno ejecutar_ciclo(t_PCB *pcb, int fd_memory, int *fds_sticks, int cantidad_sticks)
 {
+    (void)fds_sticks;      // Se usarán en execute_memoria (MOV_IN/OUT, próxima iteración)
+    (void)cantidad_sticks;
     while (1) {
         // FETCH
         char *instruccion_str = fetch(fd_memory, pcb->PID, pcb->registros.PC);
@@ -52,6 +53,23 @@ t_motivo_retorno ejecutar_ciclo(t_PCB *pcb, int fd_memory, int fd_stick)
             liberar_argumentos(instruccion.argumentos, instruccion.cantidad_argumentos);
             pcb->registros.PC++;
             return MOTIVO_SYSCALL;
+        }
+
+        // TRANSLATE (MMU) — para instrucciones que acceden a memoria (MOV_IN, MOV_OUT)
+        if (instruccion.requiere_traduccion) {
+            t_resultado_traduccion trad = mmu_traducir(pcb, instruccion.dir_logica, instruccion.tamano_operacion);
+            if (trad.status == MMU_SEG_FAULT) {
+                log_error(logger, "## PID: %u - SEG_FAULT en dir_logica=%u", pcb->PID, instruccion.dir_logica);
+                liberar_argumentos(instruccion.argumentos, instruccion.cantidad_argumentos);
+                liberar_resultado_traduccion(&trad);
+                return MOTIVO_SEG_FAULT;
+            }
+            // TODO próxima iteración: execute_memoria(instruccion, pcb, trad.rangos, fds_sticks)
+            // consume los rangos y consolida lecturas/escrituras contra cada stick.
+            liberar_resultado_traduccion(&trad);
+            liberar_argumentos(instruccion.argumentos, instruccion.cantidad_argumentos);
+            pcb->registros.PC++;
+            continue;
         }
 
         // EXECUTE (instrucciones aritméticas / de control: SET, SUM, SUB, JNZ, NOOP)

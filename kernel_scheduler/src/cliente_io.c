@@ -140,10 +140,15 @@ void *solicitar_io(void *fd_conexion_ptr){
 
     log_info(logger, "## Cliente conectado al scheduler");
 
-    if (procesar_handshake_servidor(fd_conexion) == -1){
+    role_code rol_cliente;
+    if (_procesar_handshake_servidor(fd_conexion, &rol_cliente) == -1){
         close(fd_conexion);
         return NULL;
     }
+    log_info(logger, "Cliente conectado con rol %d", rol_cliente);
+    // TODO: despachar según rol (ROLE_CPU vs ROLE_IO_*)
+    // Por ahora se sigue tratando a todos como IO — el CPU se va a colgar esperando
+    // EXECUTE_PROCESS porque este handler no se lo va a mandar.
 
     int pid = 0; // TODO: obtener el PID del paquete
 
