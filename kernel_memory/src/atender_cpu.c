@@ -178,7 +178,7 @@ void *atender_cpu(void *fd_conexion_ptr)
             }
             break;
         }
-        case OP_MEMORY_CREATE_SEGMENT:
+        /*case OP_MEMORY_CREATE_SEGMENT:
             // Al arrancar, cada memory_stick nos manda su tamaño (CLI arg → notificar_tamano_a_kernel_memory).
             // Lo guardamos para exponerlo al CPU vía OP_MEMORY_LAYOUT_REQUEST.
             if (paquete->buffer != NULL && paquete->buffer->stream != NULL &&
@@ -195,7 +195,7 @@ void *atender_cpu(void *fd_conexion_ptr)
                 close(fd_conexion);
                 return NULL;
             }
-            break;
+            break;*/
         case OP_MEMORY_LAYOUT_REQUEST:
         {
             // Respuesta: [uint32_t TAM_MAX][uint32_t cantidad_sticks][uint32_t sizes[]]
