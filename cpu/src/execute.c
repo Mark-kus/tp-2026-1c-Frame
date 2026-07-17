@@ -24,10 +24,6 @@ void execute(t_instruccion_decodificada instruccion, t_PCB *pcb)
         instruccion_jnz(instruccion, pcb);
         break;
 
-    case INST_EXIT:
-        log_info(logger, "## PID: %d - Ejecutando: EXIT", pcb->PID);
-        break;
-
     default:
         log_debug(logger, "## PID: %d - Instruccion no implementada: %d", pcb->PID, instruccion.tipo);
         break;
