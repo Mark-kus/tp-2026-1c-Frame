@@ -4,7 +4,7 @@
 // Definir logger como variable global
 t_log *logger;
 t_list *sticks_conectados;
-int fd_scheduler;
+int fd_scheduler = -1;
 
 int main(int argc, char *argv[])
 {
@@ -32,6 +32,10 @@ int main(int argc, char *argv[])
         config_destroy(config);
         abort();
     }
+
+    // Tamaño máximo de segmento (usado por la MMU del CPU vía OP_MEMORY_LAYOUT_REQUEST)
+    char *segment_max_str = config_get_required(config, "SEGMENT_MAX_SIZE");
+    uint32_t tam_max_segmento = (uint32_t)strtoul(segment_max_str, NULL, 10);
 
     gestor_instrucciones_init(scripts_basepath);
     gestor_contexto_init();

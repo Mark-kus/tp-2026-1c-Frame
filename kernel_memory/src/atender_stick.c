@@ -15,7 +15,23 @@ void *atender_stick(void *arg)
         t_paquete *paquete = recibir_paquete_socket(fd);
 
         if (paquete == NULL)
+        {
+            // Un stick se dio de baja
+            eliminar_stick_por_fd(sticks_conectados, fd);
+
+            // Informar Scheduler
+            if (fd_scheduler < 0)
+            {
+                abort();
+            }
+
+            wait_fd_scheduler();
+
+            enviar_y_eliminar_paquete(fd_scheduler, OP_INFORMAR_CORRUPCION, NULL, 0);
+
+            signal_fd_scheduler();
             break;
+        }
 
         switch (paquete->codigo_operacion)
         {
@@ -34,7 +50,7 @@ void *atender_stick(void *arg)
             enviar_ok_memoria(fd);
 
             // Informar Scheduler
-            if (fd_scheduler == NULL)
+            if (fd_scheduler < 0)
             {
                 abort();
             }
@@ -47,8 +63,7 @@ void *atender_stick(void *arg)
 
             calcular_memoria_total(sticks_conectados, memoria_total);
 
-            void wait_fd_scheduler();
-            log_info(logger, "memoria es: %u", *memoria_total);
+            wait_fd_scheduler();
 
             enviar_y_eliminar_paquete(
                 fd_scheduler,
@@ -56,7 +71,7 @@ void *atender_stick(void *arg)
                 memoria_total,
                 sizeof(uint32_t));
 
-            void signal_fd_scheduler();
+            signal_fd_scheduler();
 
             break;
 

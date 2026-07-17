@@ -18,6 +18,8 @@
 #include "interrupt.h"
 #include "ciclo_de_instruccion.h"
 #include "contexto.h"
+#include "mmu.h"
+#include <commons/string.h>
 
 extern t_log *logger;
 

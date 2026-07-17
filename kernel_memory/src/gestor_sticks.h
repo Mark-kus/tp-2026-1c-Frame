@@ -45,15 +45,15 @@ t_list *inicializar_lista();
 void agregar_stick(t_list *lista, char *ip, int puerto, int tamanio, int fd);
 
 /**
- * @brief Elimina y destruye un stick específico de la lista buscando por su puerto (thread-safe).
+ * @brief Elimina y destruye un stick específico de la lista buscando por su fd (thread-safe).
  *
  * Utiliza list_remove_and_destroy_by_condition() para iterar de manera segura
  * mediante Mutex y liberar la memoria automáticamente usando 'destruir_stick' al encontrar coincidencia.
  *
  * @param lista Puntero a la lista original.
- * @param puerto El número de puerto del stick que se desea eliminar.
+ * @param fd El número de fd del stick que se desea eliminar.
  */
-void eliminar_stick_por_puerto(t_list *lista, int puerto);
+void eliminar_stick_por_fd(t_list *lista, int fd);
 
 /**
  * @brief Busca y retorna el primer stick cuyo rango incluya al número pasado por parámetro (thread-safe).
