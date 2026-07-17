@@ -60,7 +60,7 @@ int main(int argc, char *argv[])
 
     log_info(logger, "## Conectado a Kernel Memory");
 
-    if (realizar_handshake_cliente(socket_kernel) == -1)
+    if (_realizar_handshake_cliente(socket_kernel,ROLE_SWAP) == -1)
     {
         close(socket_kernel);
         swap_file_destruir(swap);
