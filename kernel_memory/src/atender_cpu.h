@@ -7,6 +7,7 @@
 #include <conexiones.h>
 #include <mensajes.h>
 #include "gestor_instrucciones.h"
+#include "gestor_contexto.h"
 #include <commons/log.h>
 
 extern t_log *logger;

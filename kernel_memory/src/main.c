@@ -1,4 +1,5 @@
 #include "main.h"
+#include "gestor_contexto.h"
 
 // Definir logger como variable global
 t_log *logger;
@@ -33,6 +34,7 @@ int main(int argc, char *argv[])
     }
 
     gestor_instrucciones_init(scripts_basepath);
+    gestor_contexto_init();
     log_info(logger, "Scripts basepath configurado: %s", scripts_basepath);
 
     inicializar_semaforos();
@@ -164,6 +166,7 @@ int main(int argc, char *argv[])
 
     close(fd_escucha);
     gestor_instrucciones_destroy();
+    gestor_contexto_destroy();
     config_destroy(config);
     log_destroy(logger);
     logger = NULL;

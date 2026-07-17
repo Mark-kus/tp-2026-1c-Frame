@@ -86,6 +86,81 @@ void *atender_cpu(void *fd_conexion_ptr)
 
             break;
 
+        case OP_SOLICITAR_CONTEXTO:
+        {
+            if (paquete->buffer == NULL || paquete->buffer->stream == NULL ||
+                paquete->buffer->size < sizeof(uint32_t))
+            {
+                log_error(logger, "Paquete OP_SOLICITAR_CONTEXTO inválido");
+                eliminar_paquete(paquete);
+                close(fd_conexion);
+                return NULL;
+            }
+
+            uint32_t pid = 0;
+            memcpy(&pid, paquete->buffer->stream, sizeof(uint32_t));
+
+            t_registros registros = gestor_contexto_obtener(pid);
+
+            t_registros *stream_resp = malloc(sizeof(t_registros));
+            if (stream_resp == NULL)
+            {
+                log_error(logger, "Error al alocar respuesta de contexto para PID %u", pid);
+                eliminar_paquete(paquete);
+                close(fd_conexion);
+                return NULL;
+            }
+            *stream_resp = registros;
+
+            if (enviar_y_eliminar_paquete(fd_conexion, OP_OK, stream_resp, sizeof(t_registros)) <= 0)
+            {
+                log_error(logger, "Error enviando contexto al CPU para PID %u", pid);
+                eliminar_paquete(paquete);
+                close(fd_conexion);
+                return NULL;
+            }
+
+            log_info(logger, "PID: %u - Contexto enviado al CPU (PC=%u)", pid, registros.PC);
+            break;
+        }
+        case OP_GUARDAR_CONTEXTO:
+        {
+            if (paquete->buffer == NULL || paquete->buffer->stream == NULL ||
+                paquete->buffer->size < sizeof(uint32_t) + sizeof(t_registros))
+            {
+                log_error(logger, "Paquete OP_GUARDAR_CONTEXTO inválido");
+                eliminar_paquete(paquete);
+                close(fd_conexion);
+                return NULL;
+            }
+
+            uint32_t pid = 0;
+            memcpy(&pid, paquete->buffer->stream, sizeof(uint32_t));
+
+            t_registros registros;
+            memcpy(&registros, (char *)paquete->buffer->stream + sizeof(uint32_t), sizeof(t_registros));
+
+            gestor_contexto_guardar(pid, registros);
+
+            int *ok = malloc(sizeof(int));
+            if (ok == NULL)
+            {
+                eliminar_paquete(paquete);
+                close(fd_conexion);
+                return NULL;
+            }
+            *ok = 0;
+
+            if (enviar_y_eliminar_paquete(fd_conexion, OP_OK, ok, sizeof(int)) <= 0)
+            {
+                log_error(logger, "Error enviando OK de contexto guardado para PID %u", pid);
+                eliminar_paquete(paquete);
+                close(fd_conexion);
+                return NULL;
+            }
+            break;
+        }
+
         default:
 
             log_error(logger,

@@ -106,9 +106,50 @@ int main(int argc, char *argv[])
     // Ciclo principal: recibir proceso del scheduler y ejecutarlo
     while (1)
     {
-        // TODO: recibir PID del Kernel Scheduler
-        // TODO Falta implementar solicitar_conteto(fd_memory, pid) para traer el PCB completo al ejecutar el ciclo de instrucción
+        // 1. Recibir PID del Kernel Scheduler
+        t_paquete *paquete = recibir_paquete_socket(fd_scheduler);
+        if (paquete == NULL)
+        {
+            log_error(logger, "Error recibiendo paquete del scheduler");
+            break;
+        }
+
+        if (paquete->codigo_operacion != EXECUTE_PROCESS)
+        {
+            log_error(logger, "Operación inesperada del scheduler: %d", paquete->codigo_operacion);
+            eliminar_paquete(paquete);
+            continue;
+        }
+
+        uint32_t pid;
+        memcpy(&pid, paquete->buffer->stream, sizeof(uint32_t));
+        eliminar_paquete(paquete);
+
+        // 2. Confirmar al scheduler que el proceso está corriendo
+        uint32_t *stream_respuesta = malloc(sizeof(uint32_t));
+        if (stream_respuesta == NULL)
+        {
+            log_error(logger, "Error al alocar memoria para respuesta CPU_RUNING");
+            break;
+        }
+        *stream_respuesta = pid;
+
+        if (enviar_y_eliminar_paquete(fd_scheduler, CPU_RUNING, stream_respuesta, sizeof(uint32_t)) == -1)
+        {
+            log_error(logger, "Error enviando CPU_RUNING al scheduler");
+            break;
+        }
+
+        log_info(logger, "## PID: %u - Proceso recibido, iniciando ejecución", pid);
+
         t_PCB pcb = {0};
+        pcb.PID = pid;
+
+        if (solicitar_contexto(fd_memory, pid, &pcb) == -1)
+        {
+            log_error(logger, "## PID: %u - No se pudo obtener contexto de kernel_memory", pid);
+            break;
+        }
 
         t_motivo_retorno motivo = ejecutar_ciclo(&pcb, fd_memory, fd_stick);
         (void)motivo; // TODO: usar al guardar contexto y devolver al scheduler
