@@ -40,6 +40,7 @@ typedef struct {
 typedef struct {
     bool desalojo_habilitado;
     int cantidad_niveles_prioridad;
+    t_algoritmo_planificacion* algoritmos_por_nivel;
     int* quantums_por_nivel;
 } config_tabla_CMN;
 
