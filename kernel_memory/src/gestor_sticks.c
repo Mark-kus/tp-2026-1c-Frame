@@ -7,7 +7,7 @@ int numero_a_buscar;
 pthread_mutex_t mutex_lista;
 
 // --- 0. INICIALIZAR LA LISTA ---
-t_list *inicializar_lista()
+t_list *inicializar_tabla_sticks()
 {
     pthread_mutex_init(&mutex_lista, NULL);
     return list_create();

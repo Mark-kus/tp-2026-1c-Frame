@@ -15,6 +15,7 @@
 #include "gestor_instrucciones.h"
 #include "gestor_sticks.h"
 #include "gestor_comunicaciones.h"
+#include "gestor_segmentos.h"
 
 extern t_log *logger;
 

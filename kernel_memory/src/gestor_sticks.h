@@ -27,7 +27,7 @@ typedef struct
  *
  * @return t_list* Retorna un puntero a la nueva lista vacía.
  */
-t_list *inicializar_lista();
+t_list *inicializar_tabla_sticks();
 
 /**
  * @brief Agrega un nuevo stick al final de la lista calculando su base global automáticamente (thread-safe).

@@ -28,8 +28,38 @@ void *atender_scheduler(void *fd_conexion_ptr)
 
             break;
 
-        default:
+        case OP_CREAR_SEGMENTO:
+            uint32_t pid;
+            uint32_t sid;
+            uint32_t tamanio;
 
+            int offset = 0;
+
+            memcpy(&pid, paquete->buffer->stream + offset, sizeof(uint32_t));
+            offset += sizeof(uint32_t);
+
+            memcpy(&sid, paquete->buffer->stream + offset, sizeof(uint32_t));
+            offset += sizeof(uint32_t);
+
+            memcpy(&tamanio, paquete->buffer->stream + offset, sizeof(uint32_t));
+
+            break;
+        case OP_ELIMINAR_SEGMENTO:
+            uint32_t pid;
+            uint32_t sid;
+
+            int offset = 0;
+
+            memcpy(&pid, paquete->buffer->stream + offset, sizeof(uint32_t));
+            offset += sizeof(uint32_t);
+
+            memcpy(&sid, paquete->buffer->stream + offset, sizeof(uint32_t));
+            offset += sizeof(uint32_t);
+
+            abort("Not implemented");
+            break;
+
+        default:
             log_error(logger,
                       "Kernel envió opcode inválido: %d",
                       paquete->codigo_operacion);
