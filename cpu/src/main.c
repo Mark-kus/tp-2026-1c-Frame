@@ -160,9 +160,9 @@ int main(int argc, char *argv[])
     }
 
     // Handshakes con scheduler y memory antes de tocar sticks
-    if (realizar_handshake_cliente(fd_scheduler) == -1 ||
-        realizar_handshake_cliente(fd_scheduler_int) == -1 ||
-        realizar_handshake_cliente(fd_memory) == -1)
+    if (_realizar_handshake_cliente(fd_scheduler, ROLE_CPU) == -1 ||
+        _realizar_handshake_cliente(fd_scheduler_int, ROLE_CPU_INTERRUPT) == -1 ||
+        _realizar_handshake_cliente(fd_memory, ROLE_CPU) == -1)
     {
         log_error(logger, "## Error en handshake con scheduler/memory");
         abort();
@@ -210,7 +210,7 @@ int main(int argc, char *argv[])
             log_error(logger, "## Error: No se pudo conectar al Memory Stick %d (puerto %s)", i, puertos_sticks[i]);
             abort();
         }
-        if (realizar_handshake_cliente(fds_sticks[i]) == -1)
+        if (_realizar_handshake_cliente(fds_sticks[i], ROLE_CPU) == -1)
         {
             log_error(logger, "## Handshake fallido con Memory Stick %d", i);
             abort();
