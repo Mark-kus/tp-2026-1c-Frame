@@ -7,9 +7,10 @@
 #include "execute.h"
 #include <structs.h>
 #include "interrupt.h"
+#include "syscall.h"
 
 extern t_log *logger;
 
-t_motivo_retorno ejecutar_ciclo(t_PCB *pcb, int fd_memory, int fd_stick);
+t_motivo_retorno ejecutar_ciclo(t_PCB *pcb, int fd_memory, int fd_stick, int fd_scheduler);
 
 #endif
