@@ -34,6 +34,32 @@ void km_cliente_esperar_listo(void)
     pthread_mutex_unlock(&mutex_listo);
 }
 
+// Avisos que Kernel Memory manda por iniciativa propia, no como respuesta a un pedido.
+static void manejar_evento_km(t_paquete *paquete)
+{
+    switch (paquete->codigo_operacion)
+    {
+    case OP_INFORMAR_TAMANIO:
+    {
+        uint32_t memoria_total = 0;
+        if (paquete->buffer->size >= sizeof(uint32_t))
+            memcpy(&memoria_total, paquete->buffer->stream, sizeof(uint32_t));
+
+        log_info(logger, "## Kernel Memory informó memoria total: %u bytes", memoria_total);
+        // TODO (Fase 7): hay memoria nueva, intentar des-suspender procesos.
+        break;
+    }
+
+    case OP_INFORMAR_CORRUPCION:
+        log_error(logger, "## Kernel Memory informó corrupción de memoria");
+        // TODO (Fase 6): disparar el BSOD.
+        break;
+
+    default:
+        break;
+    }
+}
+
 // Convierte un t_paquete recibido en la respuesta que devolvemos al llamador,
 // quedandose con el stream para no copiarlo.
 static t_respuesta_km *armar_respuesta(t_paquete *paquete)
@@ -93,6 +119,19 @@ t_respuesta_km *km_solicitar(op_code codigo, void *stream, uint32_t size)
             log_info(logger, "## Inicio de compactación");
             uint32_t *ok = calloc(1, sizeof(uint32_t));
             enviar_y_eliminar_paquete(fd_km, OP_OK, ok, sizeof(uint32_t));
+            continue;
+        }
+
+        // KM manda estos avisos sin que se los pidan (se conecto un stick, se cayo un
+        // stick) por este mismo socket, asi que pueden aparecer justo en el medio de
+        // un pedido. Si los tomaramos como respuesta, el pedido fallaria por un
+        // paquete que no tenia nada que ver.
+        // TODO (Fase 6): mover estos avisos a una conexion dedicada a eventos.
+        if (paquete->codigo_operacion == OP_INFORMAR_TAMANIO ||
+            paquete->codigo_operacion == OP_INFORMAR_CORRUPCION)
+        {
+            manejar_evento_km(paquete);
+            eliminar_paquete(paquete);
             continue;
         }
 

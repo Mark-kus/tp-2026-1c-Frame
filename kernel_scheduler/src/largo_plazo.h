@@ -5,14 +5,22 @@
 #include "main.h"
 #include "estado_procesos.h"
 #include "km_cliente.h"
+#include "mediano_plazo.h"
+#include "pausa.h"
 #include "structs.h"
 #include <commons/log.h>
+#include <pthread.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
 // Crea un proceso y lo registra en NEW
 t_PCB *crear_proceso(uint32_t pid, uint32_t prioridad_original, const char *path_instrucciones);
+
+/**
+ * Devuelve el proximo PID libre. Arranca en 1: el 0 es el proceso inicial.
+ */
+uint32_t siguiente_pid(void);
 
 // Ingresa un proceso desde NEW a READY y lo agrega a la cola de READY
 void pasar_nuevo_a_listo(t_PCB *pcb);

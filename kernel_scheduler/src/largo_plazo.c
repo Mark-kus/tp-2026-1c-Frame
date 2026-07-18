@@ -1,10 +1,26 @@
 #include "largo_plazo.h"
 
+// PID 0 es el proceso inicial, asi que los que crea INIT_PROC arrancan en 1.
+static uint32_t proximo_pid = 1;
+static pthread_mutex_t mutex_pid = PTHREAD_MUTEX_INITIALIZER;
+
+uint32_t siguiente_pid(void)
+{
+    pthread_mutex_lock(&mutex_pid);
+    uint32_t pid = proximo_pid++;
+    pthread_mutex_unlock(&mutex_pid);
+    return pid;
+}
+
 static t_PCB *pcb_create(uint32_t pid, uint32_t prioridad_original, const char *path_instrucciones)
 {
     t_PCB *pcb = malloc(sizeof(t_PCB));
     if (pcb == NULL)
         return NULL;
+
+    // memset de toda la struct: tabla_segmentos no se inicializaba y quedaba con
+    // lo que hubiera devuelto malloc.
+    memset(pcb, 0, sizeof(t_PCB));
 
     pcb->PID = pid;
     pcb->prioridad_original = prioridad_original;

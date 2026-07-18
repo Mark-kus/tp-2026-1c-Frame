@@ -80,6 +80,7 @@ typedef struct
     t_estado_proceso estado;           // Estado actual del proceso
     t_registros registros;             // Registros de la CPU del proceso
     char *path_instrucciones;          // Path del archivo de instrucciones
+    uint32_t proximo_sid;              // Proximo id de segmento a asignar (solo lo usa el Scheduler, en MEM_ALLOC)
     t_tabla_segmentos tabla_segmentos; // Tabla de segmentos (solo poblada en CPU)
 } t_PCB;
 

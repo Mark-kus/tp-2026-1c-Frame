@@ -1,5 +1,6 @@
 #include "corto_plazo.h"
 #include "syscalls.h"
+#include "largo_plazo.h"
 #include "pausa.h"
 #include <unistd.h>
 
