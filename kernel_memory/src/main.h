@@ -12,6 +12,7 @@
 #include "atender_scheduler.h"
 #include "atender_stick.h"
 #include "atender_swap.h"
+#include "gestor_swap.h"
 #include "gestor_instrucciones.h"
 #include "gestor_sticks.h"
 #include "gestor_comunicaciones.h"

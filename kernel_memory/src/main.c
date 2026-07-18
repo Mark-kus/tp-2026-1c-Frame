@@ -44,6 +44,7 @@ int main(int argc, char *argv[])
     inicializar_semaforos();
     sticks_conectados = inicializar_tabla_sticks();
     inicializar_tabla_segmentos();
+    gestor_swap_init();
 
     char *puerto_escucha = config_get_required(config, "PORT_KERNEL_MEMORY");
     int fd_escucha = iniciar_servidor(puerto_escucha);

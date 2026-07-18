@@ -42,4 +42,12 @@ typedef enum
  */
 t_instruccion string_a_instruccion(char *str);
 
+/**
+ * Inverso de string_a_instruccion: dado el enum, devuelve el nombre tal cual
+ * aparece en los pseudocódigos (ej: INST_MUTEX_LOCK -> "MUTEX_LOCK").
+ * Se usa tanto para los logs de ejecución como para informarle al Kernel
+ * Scheduler qué syscall se solicitó.
+ */
+const char *instruccion_a_string(t_instruccion tipo);
+
 #endif

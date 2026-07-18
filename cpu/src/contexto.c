@@ -88,65 +88,59 @@ int solicitar_contexto(int fd_memory, uint32_t pid, t_PCB *pcb)
     return 0;
 }
 
-// Guarda los registros actualizados del proceso en kernel_memory.
-// Protocolo: envía [uint32_t PID][t_registros] con OP_GUARDAR_CONTEXTO,
-//            recibe OP_OK.
-// Retorna 0 en éxito, -1 en error.
-int guardar_contexto(int fd_memory, uint32_t pid, t_registros registros)
+int guardar_contexto(int fd_memory, t_PCB *pcb)
 {
     uint32_t size = sizeof(uint32_t) + sizeof(t_registros);
     void *stream = malloc(size);
     if (stream == NULL)
     {
-        log_error(logger, "## PID: %u - Error al alocar stream para guardar contexto", pid);
+        log_error(logger, "## PID: %u - Error al alocar stream para guardar contexto", pcb->PID);
         return -1;
     }
-    memcpy(stream, &pid, sizeof(uint32_t));
-    memcpy((char *)stream + sizeof(uint32_t), &registros, sizeof(t_registros));
+
+    memcpy(stream, &pcb->PID, sizeof(uint32_t));
+    memcpy((char *)stream + sizeof(uint32_t), &pcb->registros, sizeof(t_registros));
 
     if (enviar_y_eliminar_paquete(fd_memory, OP_GUARDAR_CONTEXTO, stream, size) == -1)
     {
-        log_error(logger, "## PID: %u - Error al enviar OP_GUARDAR_CONTEXTO", pid);
+        log_error(logger, "## PID: %u - Error al enviar OP_GUARDAR_CONTEXTO", pcb->PID);
         return -1;
     }
 
     t_paquete *respuesta = recibir_paquete_socket(fd_memory);
     if (respuesta == NULL)
     {
-        log_error(logger, "## PID: %u - Error al recibir ACK de guardar contexto", pid);
+        log_error(logger, "## PID: %u - Error al recibir confirmación de contexto guardado", pcb->PID);
         return -1;
     }
 
     if (respuesta->codigo_operacion != OP_OK)
     {
-        log_error(logger, "## PID: %u - Opcode inesperado al guardar contexto: %d", pid, respuesta->codigo_operacion);
+        log_error(logger, "## PID: %u - Opcode inesperado al guardar contexto: %d", pcb->PID, respuesta->codigo_operacion);
         eliminar_paquete(respuesta);
         return -1;
     }
 
     eliminar_paquete(respuesta);
-    log_info(logger, "## PID: %u - Contexto guardado (PC=%u)", pid, registros.PC);
+
+    log_debug(logger, "## PID: %u - Contexto guardado (PC=%u)", pcb->PID, pcb->registros.PC);
     return 0;
 }
 
 // Notifica al scheduler que el proceso terminó su turno de CPU.
 // Mapeo de motivos → op_codes del scheduler:
-//   MOTIVO_EXIT      → CPU_FINISH       (proceso terminado normalmente)
 //   MOTIVO_SEG_FAULT → CPU_FINISH       (el scheduler lo finaliza con motivo SEG_FAULT)
 //   MOTIVO_QUANTUM   → CHECK_INTERRUPT  (desalojado por fin de quantum)
-//   MOTIVO_SYSCALL   → CHECK_INTERRUPT  (bloqueado por syscall)
 // Payload: [uint32_t PID]
 void devolver_proceso_al_scheduler(int fd_scheduler, uint32_t pid, t_motivo_retorno motivo)
 {
     op_code codigo;
     switch (motivo)
     {
-    case MOTIVO_EXIT:
     case MOTIVO_SEG_FAULT:
         codigo = CPU_FINISH;
         break;
     case MOTIVO_QUANTUM:
-    case MOTIVO_SYSCALL:
     default:
         codigo = CHECK_INTERRUPT;
         break;
