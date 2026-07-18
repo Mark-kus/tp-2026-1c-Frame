@@ -1,6 +1,16 @@
 #include "handshake_io.h"
+#include <string.h>
 
-int handshake_io() {
+static role_code rol_desde_tipo(char *tipo_interfaz)
+{
+    if (strcmp(tipo_interfaz, "STDIN") == 0)
+        return ROLE_IO_STDIN;
+    if (strcmp(tipo_interfaz, "STDOUT") == 0)
+        return ROLE_IO_STDOUT;
+    return ROLE_IO_SLEEP; // ya se validó en main.c que es uno de los 3 tipos
+}
+
+int handshake_io(char *tipo_interfaz) {
     int conexion_io;
     char *puerto, *ip;
 
@@ -15,7 +25,7 @@ int handshake_io() {
     }
     else
     {
-        if (realizar_handshake_cliente(conexion_io) == -1)
+        if (_realizar_handshake_cliente(conexion_io, rol_desde_tipo(tipo_interfaz)) == -1)
         {
             close(conexion_io);
             return -1;
