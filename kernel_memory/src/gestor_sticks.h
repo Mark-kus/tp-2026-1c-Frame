@@ -81,6 +81,16 @@ void destruir_lista(t_list *lista);
 void calcular_memoria_total(t_list *lista, uint32_t *memoria_total);
 
 /**
+ * @brief Obtiene la lista de sticks y sus tamaños.
+ *
+ * @param lista Puntero a la lista de sticks.
+ * @param out_cantidad Puntero a la variable donde se guardará la cantidad de sticks.
+ * @param out_sizes Puntero a la variable donde se guardará el arreglo de tamaños.
+ * @return void* Puntero al arreglo de tamaños.
+ */
+void *obtener_sticks_y_tamanios(t_list *lista, uint32_t *out_cantidad, uint32_t *out_sizes);
+
+/**
  * @brief Se encarga de mapear las direcciones globales a los sticks correspondientes 
  * y fragmentar el movimiento si el segmento se cruza de sticks.
  * 

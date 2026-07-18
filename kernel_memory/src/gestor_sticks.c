@@ -155,6 +155,38 @@ void calcular_memoria_total(t_list *lista, uint32_t *memoria_total)
     pthread_mutex_unlock(&mutex_lista);
 }
 
+void *obtener_sticks_y_tamanios(t_list *lista, uint32_t *out_cantidad, uint32_t *out_sizes)
+{
+    pthread_mutex_lock(&mutex_lista);
+
+    uint32_t cantidad = (uint32_t)list_size(lista);
+    uint32_t *sizes = NULL;
+
+    if (cantidad > 0)
+    {
+        sizes = malloc(cantidad * sizeof(uint32_t));
+        if (sizes != NULL)
+        {
+            for (uint32_t i = 0; i < cantidad; i++)
+            {
+                t_stick *stick_actual = (t_stick *)list_get(lista, i);
+                sizes[i] = (uint32_t)stick_actual->tamanio;
+            }
+        }
+        else
+        {
+            cantidad = 0;
+        }
+    }
+
+    pthread_mutex_unlock(&mutex_lista);
+
+    if (out_cantidad != NULL)
+        *out_cantidad = cantidad;
+    if (out_sizes != NULL)
+        *out_sizes = sizes;
+}
+
 /**
  * @brief Se encarga de mapear las direcciones globales a los sticks correspondientes 
  * y fragmentar el movimiento si el segmento se cruza de sticks.

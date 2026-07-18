@@ -101,44 +101,40 @@ void *atender_cpu(void *fd_conexion_ptr)
             memcpy(&pid, paquete->buffer->stream, sizeof(uint32_t));
 
             t_registros registros = gestor_contexto_obtener(pid);
-            // t_tabla_segmentos tabla = gestor_segmentos_obtener(pid);
+            t_tabla_segmentos segmentos_del_pid = {};
+            obtener_segmentos_por_pid(tabla_segmentos, pid, &segmentos_del_pid);
 
-            // // Payload: [t_registros][uint32_t cantidad_segmentos][t_entrada_segmento × cantidad]
-            // uint32_t bytes_segmentos = tabla.cantidad * sizeof(t_entrada_segmento);
-            // uint32_t size = sizeof(t_registros) + sizeof(uint32_t) + bytes_segmentos;
+            // Payload: [t_registros][uint32_t cantidad_segmentos][t_entrada_segmento × cantidad]
+            uint32_t bytes_segmentos = segmentos_del_pid.cantidad * sizeof(t_entrada_segmento);
+            uint32_t tam_paquete = sizeof(t_registros) + sizeof(uint32_t) + bytes_segmentos;
 
-            // void *stream_resp = malloc(size);
-            // if (stream_resp == NULL)
-            // {
-            //     log_error(logger, "Error al alocar respuesta de contexto para PID %u", pid);
-            //     if (tabla.entradas)
-            //         free(tabla.entradas);
-            //     eliminar_paquete(paquete);
-            //     close(fd_conexion);
-            //     return NULL;
-            // }
+            void *stream_resp = malloc(tam_paquete);
+            if (stream_resp == NULL)
+            {
+                log_error(logger, "Error al alocar respuesta de contexto para PID %u", pid);
+                eliminar_paquete(paquete);
+                close(fd_conexion);
+                return NULL;
+            }
 
-            // char *cursor = stream_resp;
-            // memcpy(cursor, &registros, sizeof(t_registros));
-            // cursor += sizeof(t_registros);
-            // memcpy(cursor, &tabla.cantidad, sizeof(uint32_t));
-            // cursor += sizeof(uint32_t);
-            // if (bytes_segmentos > 0)
-            //     memcpy(cursor, tabla.entradas, bytes_segmentos);
+            char *cursor = stream_resp;
+            memcpy(cursor, &registros, sizeof(t_registros));
+            cursor += sizeof(t_registros);
+            memcpy(cursor, &segmentos_del_pid.cantidad, sizeof(uint32_t));
+            cursor += sizeof(uint32_t);
+            if (bytes_segmentos > 0)
+                memcpy(cursor, segmentos_del_pid.entradas, bytes_segmentos);
 
-            // if (tabla.entradas)
-            //     free(tabla.entradas);
+            if (enviar_y_eliminar_paquete(fd_conexion, OP_OK, stream_resp, tam_paquete) <= 0)
+            {
+                log_error(logger, "Error enviando contexto al CPU para PID %u", pid);
+                eliminar_paquete(paquete);
+                close(fd_conexion);
+                return NULL;
+            }
 
-            // if (enviar_y_eliminar_paquete(fd_conexion, OP_OK, stream_resp, size) <= 0)
-            // {
-            //     log_error(logger, "Error enviando contexto al CPU para PID %u", pid);
-            //     eliminar_paquete(paquete);
-            //     close(fd_conexion);
-            //     return NULL;
-            // }
-
-            // log_info(logger, "PID: %u - Contexto enviado al CPU (PC=%u, segmentos=%u)",
-            //          pid, registros.PC, tabla.cantidad);
+            log_info(logger, "PID: %u - Contexto enviado al CPU (PC=%u, segmentos=%u)",
+                     pid, registros.PC, segmentos_del_pid.cantidad);
             break;
         }
         case OP_GUARDAR_CONTEXTO:
@@ -181,44 +177,47 @@ void *atender_cpu(void *fd_conexion_ptr)
         case OP_MEMORY_LAYOUT_REQUEST:
         {
             // Respuesta: [uint32_t TAM_MAX][uint32_t cantidad_sticks][uint32_t sizes[]]
-            // uint32_t tam_max = gestor_segmentos_get_tam_max();
-            // uint32_t cantidad_sticks = 0;
-            // uint32_t *sizes = gestor_segmentos_get_sticks(&cantidad_sticks);
+            uint32_t cantidad_sticks = 0;
+            uint32_t sizes = 0;
 
-            // uint32_t bytes_sticks = cantidad_sticks * sizeof(uint32_t);
-            // uint32_t size_total = sizeof(uint32_t) * 2 + bytes_sticks;
+            obtener_sticks_y_tamanios(tabla_de_sticks, &cantidad_sticks, &sizes);
+            if (sizes == NULL && cantidad_sticks > 0)
+            {
+                log_error(logger, "Error al obtener tamanios de sticks");
+                eliminar_paquete(paquete);
+                close(fd_conexion);
+                return NULL;
+            }
 
-            // void *stream = malloc(size_total);
-            // if (stream == NULL)
-            // {
-            //     log_error(logger, "Error al alocar respuesta de layout");
-            //     if (sizes)
-            //         free(sizes);
-            //     eliminar_paquete(paquete);
-            //     close(fd_conexion);
-            //     return NULL;
-            // }
+            uint32_t bytes_sticks = cantidad_sticks * sizeof(uint32_t);
+            uint32_t tam_paquete = sizeof(uint32_t) * 2 + bytes_sticks;
 
-            // char *cursor = stream;
-            // memcpy(cursor, &tam_max, sizeof(uint32_t));
-            // cursor += sizeof(uint32_t);
-            // memcpy(cursor, &cantidad_sticks, sizeof(uint32_t));
-            // cursor += sizeof(uint32_t);
-            // if (bytes_sticks > 0)
-            //     memcpy(cursor, sizes, bytes_sticks);
+            void *stream = malloc(tam_paquete);
+            if (stream == NULL)
+            {
+                log_error(logger, "Error al alocar respuesta de layout");
+                eliminar_paquete(paquete);
+                close(fd_conexion);
+                return NULL;
+            }
 
-            // if (sizes)
-            //     free(sizes);
+            char *cursor = stream;
+            memcpy(cursor, &TAM_MAX_SEGMENTO, sizeof(uint32_t));
+            cursor += sizeof(uint32_t);
+            memcpy(cursor, &cantidad_sticks, sizeof(uint32_t));
+            cursor += sizeof(uint32_t);
+            if (bytes_sticks > 0)
+                memcpy(cursor, sizes, bytes_sticks);
 
-            // if (enviar_y_eliminar_paquete(fd_conexion, OP_OK, stream, size_total) <= 0)
-            // {
-            //     log_error(logger, "Error enviando layout al CPU");
-            //     eliminar_paquete(paquete);
-            //     close(fd_conexion);
-            //     return NULL;
-            // }
+            if (enviar_y_eliminar_paquete(fd_conexion, OP_OK, stream, tam_paquete) <= 0)
+            {
+                log_error(logger, "Error enviando layout al CPU");
+                eliminar_paquete(paquete);
+                close(fd_conexion);
+                return NULL;
+            }
 
-            // log_info(logger, "Layout enviado al CPU (TAM_MAX=%u, sticks=%u)", tam_max, cantidad_sticks);
+            log_info(logger, "Layout enviado al CPU (TAM_MAX=%u, sticks=%u)", TAM_MAX_SEGMENTO, cantidad_sticks);
             break;
         }
         case OP_MEMORY_READ:

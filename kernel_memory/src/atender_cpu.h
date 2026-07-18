@@ -12,6 +12,9 @@
 #include <commons/log.h>
 
 extern t_log *logger;
+extern uint32_t TAM_MAX_SEGMENTO;
+extern t_list *tabla_de_sticks;
+extern t_list *tabla_de_segmentos;
 
 void *atender_cpu(void *fd_conexion_ptr);
 

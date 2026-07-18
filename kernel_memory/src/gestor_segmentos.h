@@ -24,6 +24,7 @@ typedef enum
 // --- VARIABLES GLOBALES PARA LOS CLOSURES ---
 extern int pid_a_borrar;
 extern int id_segmento_a_borrar;
+extern int pid_a_filtrar;
 
 // Mutex global para proteger la tabla de segmentos
 extern pthread_mutex_t mutex_tabla_segmentos;
@@ -83,5 +84,17 @@ void compactar_memoria(t_list *lista_segmentos, t_list *tabla_de_sticks, void (*
  * @return int Retorna la base encontrada para el segmento, o -1 si no hay espacio.
  */
 int buscar_base_libre(t_list *lista, int tamanio_requerido, int tamanio_memoria, t_algoritmo algoritmo);
+
+/**
+ * @brief Busca todos los segmentos asignados a un PID y los agrega a la lista destino (thread-safe).
+ * 
+ * Utiliza list_filter() para obtener los coincidentes y list_add_all() para anexarlos
+ * a la lista proporcionada por parámetro.
+ * 
+ * @param tabla_segmentos Puntero a la tabla principal de segmentos.
+ * @param pid ID del proceso dueño de los segmentos que queremos buscar.
+ * @param lista_destino Lista (ya inicializada) a la que se le asignarán/agregarán los segmentos encontrados.
+ */
+void obtener_segmentos_por_pid(t_list* tabla_segmentos, int pid, t_tabla_segmentos* lista_destino);
 
 #endif
