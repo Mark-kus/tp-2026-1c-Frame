@@ -87,9 +87,7 @@ int agregar_proceso_a_estado(t_estado_proceso estado, t_PCB *pcb)
         return -1;
 
     pthread_mutex_lock(&mutex_listado_procesos);
-    log_mutex_tomado(pcb->PID, "mutex_listado_procesos");
     insertar_en_lista_de_estado(lista, estado, pcb);
-    log_mutex_liberado(pcb->PID, "mutex_listado_procesos");
     pthread_mutex_unlock(&mutex_listado_procesos);
 
     // Cada vez que un proceso entra a LISTO puede ser candidato a desalojar
@@ -106,7 +104,6 @@ int quitar_proceso_de_estado_por_pid(t_estado_proceso estado, uint32_t pid)
         return -1;
 
     pthread_mutex_lock(&mutex_listado_procesos);
-    log_mutex_tomado(pid, "mutex_listado_procesos");
 
     int resultado = -1;
     int cantidad = list_size(lista);
@@ -120,7 +117,6 @@ int quitar_proceso_de_estado_por_pid(t_estado_proceso estado, uint32_t pid)
         }
     }
 
-    log_mutex_liberado(pid, "mutex_listado_procesos");
     pthread_mutex_unlock(&mutex_listado_procesos);
 
     return resultado;
@@ -134,11 +130,6 @@ t_PCB *tomar_proximo_listo(void)
 
     pthread_mutex_lock(&mutex_listado_procesos);
     t_PCB *pcb = list_is_empty(lista_listos) ? NULL : list_remove(lista_listos, 0);
-    if (pcb != NULL)
-    {
-        log_mutex_tomado(pcb->PID, "mutex_listado_procesos");
-        log_mutex_liberado(pcb->PID, "mutex_listado_procesos");
-    }
     pthread_mutex_unlock(&mutex_listado_procesos);
 
     return pcb;

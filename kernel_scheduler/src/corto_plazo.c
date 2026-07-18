@@ -241,11 +241,6 @@ void *loop_escuchar_cpu(void *arg)
         // Evitar condiciones de carrera al acceder al PCB de la CPU, bloqueando la CPU mientras se accede a su PCB para verificar el PID del proceso que respondió y cambiar su estado en consecuencia
         pthread_mutex_lock(&cpu->mutex);
         t_PCB *pcb = cpu->pcb;
-        if (pcb != NULL)
-        {
-            log_mutex_tomado(pcb->PID, "cpu->mutex");
-            log_mutex_liberado(pcb->PID, "cpu->mutex");
-        }
         pthread_mutex_unlock(&cpu->mutex);
 
         if (pcb == NULL)
@@ -367,12 +362,6 @@ void liberar_cpu(t_cpu_context *cpu)
 {
     pthread_mutex_lock(&cpu->mutex);
 
-    if (cpu->pcb != NULL)
-    {
-        log_mutex_tomado(cpu->pcb->PID, "cpu->mutex");
-        log_mutex_liberado(cpu->pcb->PID, "cpu->mutex");
-    }
-
     cpu->libre = true;
     cpu->pcb = NULL;
 
@@ -398,10 +387,8 @@ void *loop_planificador(void *arg)
 
         pthread_mutex_lock(&cpu->mutex);
 
-        log_mutex_tomado(pcb->PID, "cpu->mutex");
         cpu->pcb = pcb;
         cpu->libre = false;
-        log_mutex_liberado(pcb->PID, "cpu->mutex");
 
         pthread_mutex_unlock(&cpu->mutex);
 

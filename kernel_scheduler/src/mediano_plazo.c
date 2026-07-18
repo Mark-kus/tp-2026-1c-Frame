@@ -17,7 +17,6 @@ static t_timer_suspension *quitar_timer_de_lista_por_pid(uint32_t pid)
     t_timer_suspension *timer_encontrado = NULL;
 
     pthread_mutex_lock(&mutex_timers_suspension);
-    log_mutex_tomado(pid, "mutex_timers_suspension");
 
     if (timers_suspension != NULL)
     {
@@ -33,7 +32,6 @@ static t_timer_suspension *quitar_timer_de_lista_por_pid(uint32_t pid)
         }
     }
 
-    log_mutex_liberado(pid, "mutex_timers_suspension");
     pthread_mutex_unlock(&mutex_timers_suspension);
 
     return timer_encontrado;
@@ -55,9 +53,7 @@ static void *rutina_timer_suspension(void *arg)
     usleep(tiempo_suspension_ms * 1000);
 
     pthread_mutex_lock(&mutex_timers_suspension);
-    log_mutex_tomado(timer_suspension->pid, "mutex_timers_suspension");
     bool cancelado = timer_suspension->cancelado;
-    log_mutex_liberado(timer_suspension->pid, "mutex_timers_suspension");
     pthread_mutex_unlock(&mutex_timers_suspension);
 
     if (!cancelado)
@@ -109,16 +105,13 @@ void crear_timer_suspension(t_PCB *pcb)
     timer_suspension->cancelado = false;
 
     pthread_mutex_lock(&mutex_timers_suspension);
-    log_mutex_tomado(pcb->PID, "mutex_timers_suspension");
     list_add(timers_suspension, timer_suspension);
-    log_mutex_liberado(pcb->PID, "mutex_timers_suspension");
     pthread_mutex_unlock(&mutex_timers_suspension);
 
     if (pthread_create(&timer_suspension->timer, NULL, rutina_timer_suspension, timer_suspension) != 0)
     {
         log_error(logger, "No se pudo crear el timer de suspension para el proceso %d", pcb->PID);
         pthread_mutex_lock(&mutex_timers_suspension);
-        log_mutex_tomado(pcb->PID, "mutex_timers_suspension");
         int cantidad = list_size(timers_suspension);
         for (int indice = 0; indice < cantidad; indice++)
         {
@@ -129,7 +122,6 @@ void crear_timer_suspension(t_PCB *pcb)
                 break;
             }
         }
-        log_mutex_liberado(pcb->PID, "mutex_timers_suspension");
         pthread_mutex_unlock(&mutex_timers_suspension);
         free(timer_suspension);
         return;

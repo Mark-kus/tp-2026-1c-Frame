@@ -1,6 +1,7 @@
 #include "syscalls.h"
 #include "mutex.h"
 #include "mediano_plazo.h"
+#include "cliente_io.h"
 #include <instrucciones.h>
 #include <stdlib.h>
 #include <string.h>
@@ -185,14 +186,78 @@ static void manejar_mutex_unlock(t_PCB *pcb, t_solicitud_syscall *solicitud)
     }
 }
 
-// Stub temporal para IO: aplica la transicion de estado correcta (BLOCK +
-// timer de suspension via mediano_plazo) pero todavia no dispara el pedido
-// real al modulo IO. Eso queda para la proxima pasada.
+// Stub temporal para STDIN/STDOUT: aplica la transicion de estado correcta
+// (BLOCK + timer de suspension via mediano_plazo) pero todavia no dispara el
+// pedido real al modulo IO, porque necesitan leer/escribir la memoria del
+// proceso via Kernel Memory (conexion todavia no expuesta). Eso queda para
+// la proxima pasada.
 static void manejar_io_pendiente(t_PCB *pcb, const char *nombre_syscall)
 {
     log_warning(logger, "## (%d) IO real de %s todavía no implementada; el proceso queda en BLOCK",
                 pcb->PID, nombre_syscall);
     bloquear_proceso(pcb);
+}
+
+// Args del hilo que espera el fin del SLEEP sin bloquear loop_escuchar_cpu.
+typedef struct
+{
+    t_PCB *pcb;
+    uint32_t tiempo_sleep;
+} t_solicitud_sleep;
+
+static void *hilo_sleep(void *arg)
+{
+    t_solicitud_sleep *info = arg;
+
+    t_io_context *io = buscar_io_libre(ROLE_IO_SLEEP);
+    if (io == NULL)
+    {
+        log_error(logger, "## (%d) No hay módulo IO de tipo SLEEP conectado/libre", info->pcb->PID);
+        free(info);
+        return NULL;
+    }
+
+    solicitar_sleep(io, info->pcb->PID, info->tiempo_sleep);
+    liberar_io(io);
+
+    // Vuelve a READY o SUSP. READY según corresponda (ya maneja el timer de
+    // suspensión y el des-suspendido internamente).
+    desbloquear_proceso(info->pcb);
+
+    free(info);
+    return NULL;
+}
+
+// SLEEP real: bloquea al proceso (BLOCK + timer de suspensión) y en un hilo
+// aparte le pide al módulo IO de tipo SLEEP que espere el tiempo pedido; al
+// terminar, desbloquea el proceso. El hilo separado evita que
+// loop_escuchar_cpu se quede esperando la IO en vez de seguir escuchando a
+// su CPU (que ya quedó libre para correr otro proceso mientras tanto).
+static void manejar_sleep(t_PCB *pcb, t_solicitud_syscall *solicitud)
+{
+    if (solicitud->cantidad_argumentos < 1)
+    {
+        log_error(logger, "## (%d) SLEEP sin tiempo especificado", pcb->PID);
+        cambiar_estado(pcb, LISTO);
+        return;
+    }
+
+    uint32_t tiempo_sleep = (uint32_t)strtoul(solicitud->argumentos[0], NULL, 10);
+
+    bloquear_proceso(pcb);
+
+    t_solicitud_sleep *info = malloc(sizeof(t_solicitud_sleep));
+    info->pcb = pcb;
+    info->tiempo_sleep = tiempo_sleep;
+
+    pthread_t hilo;
+    if (pthread_create(&hilo, NULL, hilo_sleep, info) != 0)
+    {
+        log_error(logger, "No se pudo crear el hilo de SLEEP para el proceso %d", pcb->PID);
+        free(info);
+        return;
+    }
+    pthread_detach(hilo);
 }
 
 // Stub temporal para memoria/INIT_PROC: no implementa la operación real
@@ -241,6 +306,10 @@ void atender_syscall(t_cpu_context *cpu, t_PCB *pcb, t_solicitud_syscall *solici
         break;
 
     case INST_SLEEP:
+        manejar_sleep(pcb, solicitud);
+        liberar_cpu(cpu);
+        break;
+
     case INST_STDIN:
     case INST_STDOUT:
         manejar_io_pendiente(pcb, solicitud->nombre);

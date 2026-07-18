@@ -63,6 +63,7 @@ int main(int argc, char *argv[])
 
     // INICIALIZAR PLANIFICADOR
     iniciar_cpus();
+    iniciar_io_registro();
     mutex_registro_init();
 
     planificador = malloc(sizeof(t_planificador));
@@ -201,24 +202,17 @@ int main(int argc, char *argv[])
             continue;
         }
 
-        pthread_t hilo_aceptar;
-
-        int *socket_ptr = malloc(sizeof(int));
-        if (socket_ptr == NULL)
+        if (rol_cliente == ROLE_IO_STDIN || rol_cliente == ROLE_IO_STDOUT || rol_cliente == ROLE_IO_SLEEP)
         {
-            close(cliente_fd);
+            // A diferencia de la CPU, un módulo IO nunca manda nada por su
+            // cuenta: solo se registra y queda a la espera de que alguna
+            // syscall lo use directamente sobre este mismo fd, no hace
+            // falta un hilo de escucha dedicado.
+            agregar_io(cliente_fd, rol_cliente);
             continue;
         }
 
-        *socket_ptr = cliente_fd;
-
-        if (pthread_create(&hilo_aceptar, NULL, solicitar_io, (void *)socket_ptr) != 0)
-        {
-            free(socket_ptr);
-            close(cliente_fd);
-            continue;
-        }
-
-        pthread_detach(hilo_aceptar);
+        log_warning(logger, "Rol inesperado en el puerto de despacho: %d", rol_cliente);
+        close(cliente_fd);
     }
 }
