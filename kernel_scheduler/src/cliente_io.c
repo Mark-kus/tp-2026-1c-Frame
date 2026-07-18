@@ -17,7 +17,7 @@
 
 */
 
-void solicitar_stdin(void *fd_conexion_ptr)
+void *solicitar_stdin(void *fd_conexion_ptr)
 {
     int fd_conexion = *((int *)fd_conexion_ptr);
 
@@ -86,7 +86,7 @@ void solicitar_stdin(void *fd_conexion_ptr)
     eliminar_paquete(paquete_respuesta);
 }
 
-void solicitar_stdout(void *fd_conexion_ptr)
+void *solicitar_stdout(void *fd_conexion_ptr)
 {
     int fd_conexion = *((int *)fd_conexion_ptr);
 
@@ -113,7 +113,7 @@ void solicitar_stdout(void *fd_conexion_ptr)
     eliminar_paquete(paquete_peticion_stdout);
 }
 
-void solicitar_sleep(void *fd_conexion_ptr)
+void *solicitar_sleep(void *fd_conexion_ptr)
 {
     int fd_conexion = *((int *)fd_conexion_ptr);
 
@@ -137,7 +137,7 @@ void solicitar_sleep(void *fd_conexion_ptr)
     eliminar_paquete(paquete_peticion_sleep);
 }
 
-void solicitar_io(void *fd_conexion_ptr)
+void *solicitar_io(void *fd_conexion_ptr)
 {
     int fd_conexion = *((int *)fd_conexion_ptr);
 
