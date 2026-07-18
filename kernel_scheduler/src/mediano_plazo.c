@@ -245,5 +245,8 @@ void desbloquear_proceso(t_PCB *pcb)
     if (cambiar_estado(pcb, LISTO) != 0)
     {
         log_error(logger, "No se pudo pasar el proceso %d a READY", pcb->PID);
+        return;
     }
+
+    notificar_planificador();
 }

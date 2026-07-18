@@ -5,6 +5,9 @@
 
 t_list *listado_io = NULL;
 
+static pthread_mutex_t io_global_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t io_cond = PTHREAD_COND_INITIALIZER;
+
 void iniciar_io_registro(void)
 {
     if (listado_io == NULL)
@@ -24,42 +27,63 @@ void agregar_io(int fd, role_code tipo)
     io->fd = fd;
     io->tipo = tipo;
     io->libre = true;
-    pthread_mutex_init(&io->mutex, NULL);
 
+    pthread_mutex_lock(&io_global_mutex);
     list_add(listado_io, io);
+    pthread_cond_broadcast(&io_cond);
+    pthread_mutex_unlock(&io_global_mutex);
 
     log_info(logger, "## Módulo IO conectado (tipo=%d, fd=%d)", tipo, fd);
 }
 
+// Devuelve NULL si no hay ningún módulo del tipo pedido conectado.
+// Si hay al menos uno pero está ocupado, bloquea hasta que se libere.
 t_io_context *buscar_io_libre(role_code tipo)
 {
-    if (listado_io == NULL)
-        return NULL;
+    pthread_mutex_lock(&io_global_mutex);
 
-    for (int i = 0; i < list_size(listado_io); i++)
+    bool tipo_existe = false;
+    if (listado_io != NULL)
     {
-        t_io_context *io = list_get(listado_io, i);
-
-        pthread_mutex_lock(&io->mutex);
-
-        if (io->tipo == tipo && io->libre)
+        for (int i = 0; i < list_size(listado_io); i++)
         {
-            io->libre = false;
-            pthread_mutex_unlock(&io->mutex);
-            return io;
+            t_io_context *io = list_get(listado_io, i);
+            if (io->tipo == tipo)
+            {
+                tipo_existe = true;
+                break;
+            }
         }
-
-        pthread_mutex_unlock(&io->mutex);
     }
 
-    return NULL;
+    if (!tipo_existe)
+    {
+        pthread_mutex_unlock(&io_global_mutex);
+        return NULL;
+    }
+
+    while (true)
+    {
+        for (int i = 0; i < list_size(listado_io); i++)
+        {
+            t_io_context *io = list_get(listado_io, i);
+            if (io->tipo == tipo && io->libre)
+            {
+                io->libre = false;
+                pthread_mutex_unlock(&io_global_mutex);
+                return io;
+            }
+        }
+        pthread_cond_wait(&io_cond, &io_global_mutex);
+    }
 }
 
 void liberar_io(t_io_context *io)
 {
-    pthread_mutex_lock(&io->mutex);
+    pthread_mutex_lock(&io_global_mutex);
     io->libre = true;
-    pthread_mutex_unlock(&io->mutex);
+    pthread_cond_broadcast(&io_cond);
+    pthread_mutex_unlock(&io_global_mutex);
 }
 
 int solicitar_sleep(t_io_context *io, uint32_t pid, uint32_t tiempo_sleep)

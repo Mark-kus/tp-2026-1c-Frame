@@ -24,8 +24,7 @@ typedef struct
 {
     int fd;
     role_code tipo; // ROLE_IO_STDIN / ROLE_IO_STDOUT / ROLE_IO_SLEEP
-    bool libre;
-    pthread_mutex_t mutex;
+    bool libre;     // protegido por io_global_mutex (interno de cliente_io.c)
 } t_io_context;
 
 // Inicializa el registro global de módulos IO. Llamar una sola vez al arrancar.
@@ -35,8 +34,8 @@ void iniciar_io_registro(void);
 // validado por el caller).
 void agregar_io(int fd, role_code tipo);
 
-// Busca y reserva un módulo IO libre del tipo pedido. Devuelve NULL si no
-// hay ninguno conectado o todos están ocupados.
+// Devuelve NULL si no hay ningún módulo del tipo pedido conectado.
+// Si hay al menos uno pero todos están ocupados, bloquea hasta que se libere.
 t_io_context *buscar_io_libre(role_code tipo);
 
 // Libera un módulo IO reservado con buscar_io_libre() para que pueda

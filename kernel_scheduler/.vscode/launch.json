@@ -8,7 +8,7 @@
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
       "args": [
         "KernelScheduler.config",
-        "p0.txt"
+        "PLANI_PRE_0.prc"
       ],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
