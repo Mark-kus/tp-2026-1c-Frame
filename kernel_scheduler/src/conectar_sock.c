@@ -7,15 +7,16 @@ void *conectar_sock(void *fd_sock_ptr)
 
     log_info(logger, "## Conectado a servidor");
 
-    if (_realizar_handshake_cliente(fd_sock, ROLE_KERNEL_SCHEDULER) == -1) {
+    if (_realizar_handshake_cliente(fd_sock, ROLE_KERNEL_SCHEDULER) == -1)
+    {
         log_error(logger, "Handshake fallido con servidor");
         close(fd_sock);
         free(fd_sock_ptr);
         return NULL;
     }
 
-    // Handshake OK: a partir de acá km_solicitar() puede usar esta conexión, y
-    // quien esté esperando en km_cliente_esperar_listo() se destraba.
+    // Handshake OK: se la entrega a km_cliente para que km_solicitar() (y sus
+    // wrappers tipados) puedan empezar a usarla.
     km_cliente_init(fd_sock);
 
     free(fd_sock_ptr);

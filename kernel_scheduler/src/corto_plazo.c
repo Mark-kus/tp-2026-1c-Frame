@@ -12,21 +12,25 @@ t_planificador inicializar_planificador(t_config *config)
 {
     char *algoritmo_str = config_get_string_value(config, "PLANIFICATION_ALGORITHM");
 
-    if(algoritmo_str == NULL)
+    if (algoritmo_str == NULL)
     {
         log_error(logger, "Algoritmo de planificación no reconocido: %s", algoritmo_str);
         abort();
     }
-    else if(strcmp(algoritmo_str, "FIFO") == 0){
+    else if (strcmp(algoritmo_str, "FIFO") == 0)
+    {
         return inicializar_fifo(config);
     }
-    else if(strcmp(algoritmo_str, "RR") == 0){
+    else if (strcmp(algoritmo_str, "RR") == 0)
+    {
         return inicializar_rr(config);
     }
-    else if(strcmp(algoritmo_str, "CMN") == 0){
+    else if (strcmp(algoritmo_str, "CMN") == 0)
+    {
         return inicializar_cmn(config);
     }
-    else{
+    else
+    {
         log_error(logger, "Algoritmo de planificación no reconocido: %s", algoritmo_str);
         abort();
     }
@@ -37,13 +41,13 @@ t_planificador inicializar_planificador(t_config *config)
 // hilo planificador sin ningun lock.
 static pthread_mutex_t mutex_listado_cpus = PTHREAD_MUTEX_INITIALIZER;
 
-// Motivos que manda la CPU en el segundo uint32 de CPU_FINISH / CHECK_INTERRUPT.
+// Motivos que manda la CPU en el segundo uint32 de CPU_FINISH.
 // Tienen que coincidir con t_motivo_retorno de cpu/src/interrupt.h.
 #define MOTIVO_CPU_SIN_INTERRUPCION 0
-#define MOTIVO_CPU_QUANTUM          1
-#define MOTIVO_CPU_SYSCALL          2
-#define MOTIVO_CPU_ERROR            3
-#define MOTIVO_CPU_SEG_FAULT        4
+#define MOTIVO_CPU_QUANTUM 1
+#define MOTIVO_CPU_SYSCALL 2
+#define MOTIVO_CPU_ERROR 3
+#define MOTIVO_CPU_SEG_FAULT 4
 
 // Traduce el motivo que vino en el paquete al texto del log obligatorio de
 // finalizacion. Si el paquete no trae motivo (CPU vieja), asume fin normal.
@@ -67,8 +71,7 @@ static const char *motivo_retorno_a_string(t_paquete *paquete)
 }
 
 // Valida que la respuesta exista, tenga el tamaño esperado y que el PID coincida con el
-// del pcb. No valida el opcode: lo usan tanto quienes esperan un opcode fijo como quienes
-// aceptan varios.
+// del pcb.
 static bool validar_tamano_y_pid(t_paquete *respuesta, t_PCB *pcb)
 {
     if (respuesta == NULL)
@@ -117,8 +120,6 @@ void enviar_interupcion_a_proceso(int fd_interrupt, uint32_t pid, t_motivo_inter
         return;
     }
 
-    // Va el PID para que la CPU pueda descartar una interrupción que llegó tarde y
-    // ya no corresponde al proceso que tiene cargado.
     uint32_t size = sizeof(uint32_t) * 2;
     void *stream = malloc(size);
     if (stream == NULL)
@@ -161,7 +162,7 @@ t_PCB *proceso_de_menor_prioridad(t_PCB *pcb_entrante)
 void desalojar_proceso(t_PCB *pcb_entrante)
 {
     bool desalojo_aplica = planificador->algoritmo_actual == CMN &&
-                            planificador->configuracion_algoritmo.cmn.desalojo_habilitado;
+                           planificador->configuracion_algoritmo.cmn.desalojo_habilitado;
 
     if (!desalojo_aplica)
         return;
@@ -183,7 +184,7 @@ void desalojar_proceso(t_PCB *pcb_entrante)
 
 void interrumpir_proceso_en_cpu(t_PCB *victima, t_motivo_interrupcion motivo)
 {
-    if (victima == NULL)
+    if (listado_cpus == NULL || victima == NULL)
         return;
 
     int fd_interrupt = -1;
@@ -344,7 +345,7 @@ static void programar_quantum_si_corresponde(t_cpu_context *cpu, t_PCB *pcb)
         return;
 
     interruption->quantum = quantum;
-    interruption->cpu = (struct t_cpu_context_s *)cpu;
+    interruption->cpu = cpu;
     interruption->pid = pcb->PID;
 
     pthread_t hilo_espera_quantum;
@@ -354,6 +355,38 @@ static void programar_quantum_si_corresponde(t_cpu_context *cpu, t_PCB *pcb)
         return;
     }
     pthread_detach(hilo_espera_quantum);
+}
+
+void *esperar_quantum(void *arg)
+{
+    t_interruption *interruption_config = arg;
+
+    usleep(interruption_config->quantum * 1000); // Convertir quantum de milisegundos a microsegundos
+
+    t_cpu_context *cpu = interruption_config->cpu;
+    uint32_t pid = interruption_config->pid;
+    free(interruption_config);
+
+    // Se valida contra el PID, no contra el estado del PCB: si la CPU ya pasó a otro
+    // proceso, este timer quedó viejo y se descarta solo. Eso evita tener que
+    // cancelar hilos, y evita leer un PCB que puede haber cambiado de estado.
+    pthread_mutex_lock(&cpu->mutex);
+    bool sigue_vigente = cpu->estado == CPU_EJECUTANDO &&
+                         cpu->pcb != NULL &&
+                         cpu->pcb->PID == pid &&
+                         !cpu->desalojo_pendiente;
+    int fd_interrupt = cpu->fd_interrupt;
+    if (sigue_vigente)
+    {
+        cpu->desalojo_pendiente = true;
+        cpu->motivo_interrupcion = INT_QUANTUM;
+    }
+    pthread_mutex_unlock(&cpu->mutex);
+
+    if (sigue_vigente)
+        enviar_interupcion_a_proceso(fd_interrupt, pid, INT_QUANTUM);
+
+    return NULL;
 }
 
 void *loop_escuchar_cpu(void *arg)
@@ -402,8 +435,6 @@ void *loop_escuchar_cpu(void *arg)
 
         case CPU_FINISH:
         {
-            // La CPU manda [PID][motivo]; el motivo distingue un SEG_FAULT de una
-            // caída de comunicación, que antes llegaban indistinguibles.
             liberar_cpu(cpu);
             finalizar_proceso(pcb, motivo_retorno_a_string(p));
             break;
@@ -686,8 +717,12 @@ void *loop_planificador(void *arg)
 }
 
 //==========================================================================================
-// FIFO
+// FIFO / RR / CMN
 //==========================================================================================
+// No tienen función propia de despacho: intentar_despachar_uno() ya cubre los tres
+// (FIFO es tomar_proximo_listo() sobre una lista sin ordenar; RR y CMN usan
+// programar_quantum_si_corresponde() para el hilo de quantum). Sólo difieren en
+// cómo se inicializan y en la comparación de prioridad que usa CMN para ordenar LISTO.
 
 t_planificador inicializar_fifo(t_config *config)
 {
@@ -700,13 +735,6 @@ t_planificador inicializar_fifo(t_config *config)
     return planificador;
 }
 
-// FIFO no tiene función propia: es tomar_proximo_listo() sobre una lista sin ordenar,
-// y eso ya lo hace intentar_despachar_uno().
-
-//==========================================================================================
-// RR
-//==========================================================================================
-
 t_planificador inicializar_rr(t_config *config)
 {
     int quantum = config_get_int_value(config, "RR_QUANTUM");
@@ -718,43 +746,7 @@ t_planificador inicializar_rr(t_config *config)
     return planificador;
 }
 
-void *esperar_quantum(void *arg)
-{
-    t_interruption *interruption_config = arg;
-
-    usleep(interruption_config->quantum * 1000); // Convertir quantum de milisegundos a microsegundos
-
-    t_cpu_context *cpu = (t_cpu_context *)interruption_config->cpu;
-    uint32_t pid = interruption_config->pid;
-    free(interruption_config);
-
-    // Se valida contra el PID, no contra el estado del PCB: si la CPU ya pasó a otro
-    // proceso, este timer quedó viejo y se descarta solo. Eso evita tener que
-    // cancelar hilos, y evita leer un PCB que puede haber cambiado de estado.
-    pthread_mutex_lock(&cpu->mutex);
-    bool sigue_vigente = cpu->estado == CPU_EJECUTANDO &&
-                         cpu->pcb != NULL &&
-                         cpu->pcb->PID == pid &&
-                         !cpu->desalojo_pendiente;
-    int fd_interrupt = cpu->fd_interrupt;
-    if (sigue_vigente)
-    {
-        cpu->desalojo_pendiente = true;
-        cpu->motivo_interrupcion = INT_QUANTUM;
-    }
-    pthread_mutex_unlock(&cpu->mutex);
-
-    if (sigue_vigente)
-        enviar_interupcion_a_proceso(fd_interrupt, pid, INT_QUANTUM);
-
-    return NULL;
-}
-
-//==========================================================================================
-// CMN
-//==========================================================================================
-
-t_algoritmo_planificacion convertir_string_a_algoritmo(char* string)
+t_algoritmo_planificacion convertir_string_a_algoritmo(char *string)
 {
     if (strcmp(string, "FIFO") == 0)
         return FIFO;
@@ -773,52 +765,35 @@ t_planificador inicializar_cmn(t_config *config)
 {
     t_planificador planificador;
     planificador.algoritmo_actual = CMN;
-    config_tabla_CMN* cmn = &planificador.configuracion_algoritmo.cmn;
+    config_tabla_CMN *cmn = &planificador.configuracion_algoritmo.cmn;
 
-    char** queues_algorithms = config_get_array_value(
-        config,
-        "QUEUES_ALGORITHMS"
-    );
-
-    char** quantums = config_get_array_value(
-        config,
-        "QUANTUM_PER_LEVEL"
-    );
+    char **queues_algorithms = config_get_array_value(config, "QUEUES_ALGORITHMS");
+    char **quantums = config_get_array_value(config, "QUANTUM_PER_LEVEL");
 
     int cantidad = 0;
-    while(queues_algorithms[cantidad] != NULL)
-    {
+    while (queues_algorithms[cantidad] != NULL)
         cantidad++;
-    }
 
     cmn->desalojo_habilitado = strcmp(
-        config_get_string_value( config, "QUEUE_PREEMPTION"),
-        "TRUE"
-    ) == 0;
+                                   config_get_string_value(config, "QUEUE_PREEMPTION"),
+                                   "TRUE") == 0;
     cmn->cantidad_niveles_prioridad = cantidad;
-    cmn->algoritmos_por_nivel = malloc(sizeof(t_algoritmo_planificacion)* cantidad);
+    cmn->algoritmos_por_nivel = malloc(sizeof(t_algoritmo_planificacion) * cantidad);
     cmn->quantums_por_nivel = malloc(sizeof(int) * cantidad);
 
-    for(int i = 0; i < cantidad; i++)
+    for (int i = 0; i < cantidad; i++)
     {
-        cmn->algoritmos_por_nivel[i] =
-            convertir_string_a_algoritmo(
-                queues_algorithms[i]
-            );
-
-        cmn->quantums_por_nivel[i] =
-            string_a_entero(
-                quantums[i]
-            );
+        cmn->algoritmos_por_nivel[i] = convertir_string_a_algoritmo(queues_algorithms[i]);
+        cmn->quantums_por_nivel[i] = string_a_entero(quantums[i]);
     }
 
     return planificador;
 }
 
-bool comparar_prioridad(void* a, void* b)
+bool comparar_prioridad(void *a, void *b)
 {
-    t_PCB* pcb_a = (t_PCB*) a;
-    t_PCB* pcb_b = (t_PCB*) b;
+    t_PCB *pcb_a = (t_PCB *)a;
+    t_PCB *pcb_b = (t_PCB *)b;
 
     // OJO: el <= tiene que seguir siendo NO ESTRICTO. list_sort de commons es un merge
     // sort que, ante un empate, deja primero al elemento de la mitad izquierda (o sea,
@@ -827,7 +802,3 @@ bool comparar_prioridad(void* a, void* b)
     // depende intentar_desuspender_procesos().
     return pcb_a->prioridad_heredada <= pcb_b->prioridad_heredada;
 }
-
-// CMN tampoco tiene función propia de despacho: el orden por prioridad lo da la
-// inserción ordenada en LISTO (estado_procesos.c) y el quantum por nivel lo resuelve
-// quantum_para(). El desalojo entre colas está en desalojar_proceso().

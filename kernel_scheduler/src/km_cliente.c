@@ -278,3 +278,51 @@ bool km_eliminar_segmento(uint32_t pid, uint32_t sid)
 
     return respuesta_fue_ok(km_solicitar(OP_ELIMINAR_SEGMENTO, stream, size));
 }
+
+void *km_leer_memoria(uint32_t pid, uint32_t dir_logica, uint32_t tamanio)
+{
+    uint32_t size = sizeof(uint32_t) * 3;
+    void *stream = malloc(size);
+    if (stream == NULL)
+        return NULL;
+
+    char *cursor = stream;
+    memcpy(cursor, &pid, sizeof(uint32_t));
+    cursor += sizeof(uint32_t);
+    memcpy(cursor, &dir_logica, sizeof(uint32_t));
+    cursor += sizeof(uint32_t);
+    memcpy(cursor, &tamanio, sizeof(uint32_t));
+
+    t_respuesta_km *respuesta = km_solicitar(OP_MEMORY_READ, stream, size);
+    if (respuesta == NULL || respuesta->codigo != OP_OK || respuesta->size < tamanio)
+    {
+        destruir_respuesta_km(respuesta);
+        return NULL;
+    }
+
+    void *datos = malloc(tamanio);
+    if (datos != NULL)
+        memcpy(datos, respuesta->stream, tamanio);
+
+    destruir_respuesta_km(respuesta);
+    return datos;
+}
+
+bool km_escribir_memoria(uint32_t pid, uint32_t dir_logica, uint32_t tamanio, void *datos)
+{
+    uint32_t size = sizeof(uint32_t) * 3 + tamanio;
+    void *stream = malloc(size);
+    if (stream == NULL)
+        return false;
+
+    char *cursor = stream;
+    memcpy(cursor, &pid, sizeof(uint32_t));
+    cursor += sizeof(uint32_t);
+    memcpy(cursor, &dir_logica, sizeof(uint32_t));
+    cursor += sizeof(uint32_t);
+    memcpy(cursor, &tamanio, sizeof(uint32_t));
+    cursor += sizeof(uint32_t);
+    memcpy(cursor, datos, tamanio);
+
+    return respuesta_fue_ok(km_solicitar(OP_MEMORY_WRITE, stream, size));
+}

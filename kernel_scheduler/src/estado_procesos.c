@@ -174,6 +174,15 @@ int cambiar_estado(t_PCB *pcb, t_estado_proceso nuevo_estado)
     if (pcb == NULL)
         return -1;
 
+    // Ya está en el estado destino: puede pasar cuando el desalojo (RR/CMN/
+    // compactación) ya lo movió "optimistamente" antes de que llegue la
+    // confirmación asíncrona de la CPU, que también llama a cambiar_estado().
+    // Sin este corte, la segunda llamada re-insertaría el proceso al final
+    // de la lista (o reordenado), pisando una inserción especial como la de
+    // agregar_proceso_a_estado_al_frente().
+    if (pcb->estado == nuevo_estado)
+        return 0;
+
     t_estado_proceso estado_anterior = pcb->estado;
 
     if (quitar_proceso_de_estado_por_pid(estado_anterior, pcb->PID) != 0)

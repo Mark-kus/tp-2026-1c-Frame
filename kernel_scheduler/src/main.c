@@ -1,7 +1,8 @@
 #include "main.h"
 
 // Lee el OP_IDENTIFICAR_CPU que la CPU manda apenas termina el handshake, por
-// cualquiera de sus dos sockets. Devuelve el id (hay que liberarlo) o NULL.
+// cualquiera de sus dos sockets. Formato: [uint32_t largo][id, sin '\0'] (ver
+// structs.h). Devuelve el id (hay que liberarlo) o NULL.
 static char *recibir_id_cpu(int cliente_fd)
 {
     t_paquete *paquete = recibir_paquete_socket(cliente_fd);
@@ -62,11 +63,10 @@ static void *atender_interrupciones(void *server_fd_ptr)
             continue;
         }
 
-        // Antes este fd se descartaba: se aceptaba la conexión y se volvía al accept,
-        // así que no había forma de mandarle una interrupción a la CPU.
         char *id_cpu = recibir_id_cpu(cliente_fd);
         if (id_cpu == NULL)
         {
+            log_error(logger, "No se recibió el identificador de la CPU en el canal de interrupciones");
             close(cliente_fd);
             continue;
         }
@@ -111,6 +111,7 @@ int main(int argc, char *argv[])
 
     // INICIALIZAR PLANIFICADOR
     iniciar_cpus();
+    iniciar_io_registro();
     mutex_registro_init();
 
     planificador = malloc(sizeof(t_planificador));
@@ -130,7 +131,7 @@ int main(int argc, char *argv[])
 
     mediano_plazo_init(config);
 
-    // 1. Conectar a memory
+    // 1. Conectar a memory (conexión de pedidos, la que usa km_solicitar())
     int conexion = crear_conexion(ip_kernel_memory, port_kernel_memory);
     if (conexion == -1)
     {
@@ -140,7 +141,6 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    // 2. Hacer handshake INMEDIATO
     pthread_t hilo_memoria;
     int *fd_mem = malloc(sizeof(int));
     if (fd_mem == NULL)
@@ -224,7 +224,7 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    // Servidor de interrupciones — stub: acepta conexión y la mantiene abierta
+    // Servidor de interrupciones
     int server_int_fd = iniciar_servidor(port_kernel_scheduler_int);
     if (server_int_fd == -1)
     {
@@ -266,9 +266,13 @@ int main(int argc, char *argv[])
 
         if (rol_cliente == ROLE_CPU)
         {
+            // La CPU manda su identificador (argv) una sola vez, justo después
+            // del handshake de despacho, para poder loguear con el ID real y
+            // asociar este socket con el de su canal de interrupciones.
             char *id_cpu = recibir_id_cpu(cliente_fd);
             if (id_cpu == NULL)
             {
+                log_error(logger, "No se recibió el identificador de la CPU tras el handshake");
                 close(cliente_fd);
                 continue;
             }
@@ -278,24 +282,17 @@ int main(int argc, char *argv[])
             continue;
         }
 
-        pthread_t hilo_aceptar;
-
-        int *socket_ptr = malloc(sizeof(int));
-        if (socket_ptr == NULL)
+        if (rol_cliente == ROLE_IO_STDIN || rol_cliente == ROLE_IO_STDOUT || rol_cliente == ROLE_IO_SLEEP)
         {
-            close(cliente_fd);
+            // A diferencia de la CPU, un módulo IO nunca manda nada por su
+            // cuenta: solo se registra y queda a la espera de que alguna
+            // syscall lo use directamente sobre este mismo fd, no hace
+            // falta un hilo de escucha dedicado.
+            agregar_io(cliente_fd, rol_cliente);
             continue;
         }
 
-        *socket_ptr = cliente_fd;
-
-        if (pthread_create(&hilo_aceptar, NULL, solicitar_io, (void *)socket_ptr) != 0)
-        {
-            free(socket_ptr);
-            close(cliente_fd);
-            continue;
-        }
-
-        pthread_detach(hilo_aceptar);
+        log_warning(logger, "Rol inesperado en el puerto de despacho: %d", rol_cliente);
+        close(cliente_fd);
     }
 }
