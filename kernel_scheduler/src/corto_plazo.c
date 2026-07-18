@@ -307,27 +307,26 @@ void iniciar_cpus()
     listado_cpus = list_create();
 }
 
-void agregar_cpu(int fd)
+void agregar_cpu(int fd, char *id_cpu)
 {
     t_cpu_context *cpu = malloc(sizeof(t_cpu_context));
     if (cpu == NULL)
     {
         log_error(logger, "No se pudo alocar contexto de CPU");
         close(fd);
+        free(id_cpu);
         return;
     }
 
     cpu->fd = fd;
+    cpu->id = id_cpu;
     cpu->libre = true;
     cpu->pcb = NULL;
     pthread_mutex_init(&cpu->mutex, NULL);
 
     list_add(listado_cpus, cpu);
 
-    // TODO: el log obligatorio pide "## CPU <ID CPU> Conectada", pero la CPU
-    // todavía no manda su identificador por este canal; se loguea el fd como
-    // identificador provisorio hasta que se agregue eso al protocolo.
-    log_info(logger, "## CPU Conectada (fd=%d)", fd);
+    log_info(logger, "## CPU %s Conectada", cpu->id);
 
     pthread_t hilo_escucha;
     if (pthread_create(&hilo_escucha, NULL, loop_escuchar_cpu, cpu) != 0)

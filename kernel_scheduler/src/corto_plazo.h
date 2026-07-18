@@ -63,6 +63,7 @@ typedef struct {
 // Estructura para contextos de cada CPU ------------------------------------------------------
 typedef struct {
     int fd;
+    char* id; // Identificador que la CPU manda por OP_IDENTIFICAR_CPU (argv), para logs
     bool libre;
 
     pthread_mutex_t mutex;
@@ -286,13 +287,15 @@ void* loop_planificador(void* arg);
 void iniciar_cpus();
 
 /**
- * Descripción: Registra una CPU recién conectada (el handshake de rol ya
- * fue validado por el caller): crea su t_cpu_context, la agrega a
- * listado_cpus y arranca su hilo de escucha (loop_escuchar_cpu).
+ * Descripción: Registra una CPU recién conectada (el handshake de rol y el
+ * identificador ya fueron resueltos por el caller): crea su t_cpu_context,
+ * la agrega a listado_cpus y arranca su hilo de escucha (loop_escuchar_cpu).
  *
  * @param fd Socket ya conectado y con el handshake de rol resuelto.
+ * @param id_cpu Identificador que mandó la CPU por OP_IDENTIFICAR_CPU. Esta
+ *               función toma ownership del puntero (no liberarlo antes de llamarla).
  * @return void
  */
-void agregar_cpu(int fd);
+void agregar_cpu(int fd, char* id_cpu);
 
 #endif

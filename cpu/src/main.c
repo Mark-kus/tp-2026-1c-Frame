@@ -168,6 +168,14 @@ int main(int argc, char *argv[])
         abort();
     }
 
+    // Identificarse ante el Scheduler (una sola vez, en el canal de despacho)
+    // para que pueda loguear "## CPU <ID CPU> Conectada" con el id real.
+    if (enviar_y_eliminar_paquete(fd_scheduler, OP_IDENTIFICAR_CPU, strdup(id_cpu), strlen(id_cpu) + 1) == -1)
+    {
+        log_error(logger, "## Error al identificarse ante el Scheduler");
+        abort();
+    }
+
     // Pedirle a kernel_memory el layout (TAM_MAX_SEGMENTO + sizes de sticks)
     uint32_t tam_max_segmento = 0;
     uint32_t *sizes_sticks = NULL;

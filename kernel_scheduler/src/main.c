@@ -183,7 +183,21 @@ int main(int argc, char *argv[])
 
         if (rol_cliente == ROLE_CPU)
         {
-            agregar_cpu(cliente_fd);
+            // La CPU manda su identificador (argv) una sola vez, justo después
+            // del handshake de despacho, para poder loguear con el ID real.
+            t_paquete *paquete_id = recibir_paquete_socket(cliente_fd);
+            if (paquete_id == NULL || paquete_id->codigo_operacion != OP_IDENTIFICAR_CPU)
+            {
+                log_error(logger, "No se recibió el identificador de la CPU tras el handshake");
+                eliminar_paquete(paquete_id);
+                close(cliente_fd);
+                continue;
+            }
+
+            char *id_cpu = strdup((char *)paquete_id->buffer->stream);
+            eliminar_paquete(paquete_id);
+
+            agregar_cpu(cliente_fd, id_cpu);
             continue;
         }
 
