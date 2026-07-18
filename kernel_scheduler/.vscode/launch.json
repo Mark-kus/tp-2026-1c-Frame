@@ -7,7 +7,7 @@
       "request": "launch",
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
       "args": [
-        "${workspaceFolderBasename}.config",
+        "KernelScheduler.config",
         "p0.txt"
       ],
       "stopAtEntry": false,

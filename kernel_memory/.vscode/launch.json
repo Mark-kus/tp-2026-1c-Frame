@@ -7,7 +7,7 @@
       "request": "launch",
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
       "args": [
-        "${workspaceFolderBasename}.config"
+        "KernelMemory.config"
       ],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",

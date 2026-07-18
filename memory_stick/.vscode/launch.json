@@ -7,7 +7,7 @@
       "request": "launch",
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
       "args": [
-        "${workspaceFolderBasename}.config",
+        "MemoryStick.config",
         "1024"
       ],
       "stopAtEntry": false,
