@@ -7,7 +7,7 @@ t_list *tabla_de_sticks;
 t_list *tabla_de_segmentos;
 int fd_scheduler = -1;
 uint32_t TAM_MAX_SEGMENTO = 0;
-char* ALLOCATION_STRATEGY;
+t_algoritmo ALLOCATION_STRATEGY;
 
 int main(int argc, char *argv[])
 {
@@ -40,7 +40,24 @@ int main(int argc, char *argv[])
     char *segment_max_str = config_get_required(config, "SEGMENT_MAX_SIZE");
     TAM_MAX_SEGMENTO = (uint32_t)strtoul(segment_max_str, NULL, 10);
 
-    ALLOCATION_STRATEGY = config_get_required(config, "ALLOCATION_STRATEGY");
+    // Asignamos el enum ALLOCATION_STRATEGY según la configuración
+    char *config_algoritmo;
+    config_algoritmo = config_get_required(config, "ALLOCATION_STRATEGY");
+    if (strcmp(config_algoritmo, "BEST") == 0)
+    {
+        ALLOCATION_STRATEGY = BEST;
+    }
+    else if (strcmp(config_algoritmo, "WORST") == 0)
+    {
+        ALLOCATION_STRATEGY = WORST;
+    }
+    else
+    {
+        log_error(logger, "ALLOCATION_STRATEGY inválido en la configuración: %s", config_algoritmo);
+        config_destroy(config);
+        log_destroy(logger);
+        abort();
+    }
 
     gestor_instrucciones_init(scripts_basepath);
     gestor_contexto_init();
