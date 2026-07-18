@@ -1,160 +1,94 @@
 #include "cliente_io.h"
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 
-/*TODO: Hacer que el cliente IO reciba un paquete y en base al codigo de operacion validado en soliciar_io,
-        ejecute la función correspondiente (atender_stdin, atender_stdout, atender_sleep)
-        Debe ser algo así el paquere a recibit:
+t_list *listado_io = NULL;
 
-            t_paquete io_paquete = malloc(sizeof(t_paquete));
-            io_paquete->codigo_operacion = OP_STDIN_REQUEST;
-            io_paquete->buffer = malloc(sizeof(t_buffer));
-            io_paquete->buffer->size = sizeof(socket_ptr) +sizeof(int) * 2; // PID + cantidad de caracteres a leer y el socket de conexion
-            io_paquete->buffer->stream = malloc(io_paquete->buffer->size);
-            int cantidad_a_leer = 10; // Ejemplo: leer 10 caracteres
-            int offset = 0;
-            memcpy(io_paquete->buffer->stream + offset, &socket_ptr, sizeof(int));
-            offset += sizeof(int);
-            memcpy(io_paquete->buffer->stream + offset, &cantidad_a_leer, sizeof(int));
-
-*/
-
-void *solicitar_stdin(void *fd_conexion_ptr)
+void iniciar_io_registro(void)
 {
-    int fd_conexion = *((int *)fd_conexion_ptr);
-
-    t_peticion_stdin peticion;
-    peticion.pid = 1;
-    peticion.cantidad_a_leer = 10;
-
-    t_paquete paquete_peticion_stdin;
-    paquete_peticion_stdin.codigo_operacion = OP_STDIN_REQUEST;
-    paquete_peticion_stdin.buffer = malloc(sizeof(t_buffer));
-    paquete_peticion_stdin.buffer->size = sizeof(t_peticion_stdin);
-    paquete_peticion_stdin.buffer->stream = malloc(paquete_peticion_stdin.buffer->size);
-    memcpy(paquete_peticion_stdin.buffer->stream, &peticion, sizeof(t_peticion_stdin));
-
-    int bytes = enviar_paquete(fd_conexion, &paquete_peticion_stdin);
-
-    if (bytes <= 0)
-    {
-        log_error(logger, "Error al enviar");
-        close(fd_conexion);
-        return NULL;
-    }
-
-    // ahora esperar respuesta del IO
-    // recv(...)
-
-    t_paquete *paquete_respuesta = recibir_paquete_socket(fd_conexion);
-
-    if (paquete_respuesta == NULL)
-    {
-        log_error(logger, "Error al recibir respuesta del IO");
-
-        close(fd_conexion);
-
-        return NULL;
-    }
-
-    if (bytes <= 0)
-    {
-        log_error(logger, "Error al recibir respuesta del IO");
-        eliminar_paquete(paquete_respuesta);
-        close(fd_conexion);
-        return NULL;
-    }
-
-    int offset = 0;
-
-    int pid;
-    int cantidad;
-
-    memcpy(&pid, (char *)paquete_respuesta->buffer->stream + offset, sizeof(int));
-    offset += sizeof(int);
-
-    memcpy(&cantidad, (char *)paquete_respuesta->buffer->stream + offset, sizeof(int));
-    offset += sizeof(int);
-
-    char *mensaje = malloc(cantidad + 1);
-
-    memcpy(mensaje, (char *)paquete_respuesta->buffer->stream + offset, cantidad);
-
-    mensaje[cantidad] = '\0';
-
-    log_info(logger, "## PID: %d - Mensaje recibido: %s", pid, mensaje);
-
-    free(mensaje);
-    eliminar_paquete(paquete_respuesta);
+    if (listado_io == NULL)
+        listado_io = list_create();
 }
 
-void *solicitar_stdout(void *fd_conexion_ptr)
+void agregar_io(int fd, role_code tipo)
 {
-    int fd_conexion = *((int *)fd_conexion_ptr);
+    t_io_context *io = malloc(sizeof(t_io_context));
+    if (io == NULL)
+    {
+        log_error(logger, "No se pudo alocar contexto de IO");
+        close(fd);
+        return;
+    }
 
-    t_paquete *paquete_peticion_stdout = malloc(sizeof(t_paquete));
-    paquete_peticion_stdout->codigo_operacion = OP_STDOUT_REQUEST;
-    paquete_peticion_stdout->buffer = malloc(sizeof(t_buffer));
+    io->fd = fd;
+    io->tipo = tipo;
+    io->libre = true;
+    pthread_mutex_init(&io->mutex, NULL);
 
-    char *texto = "Hola desde Kernel Scheduler";
-    uint32_t pid = 1;
-    uint32_t largo_texto = strlen(texto);
+    list_add(listado_io, io);
 
-    paquete_peticion_stdout->buffer->size = sizeof(uint32_t) * 2 + largo_texto;
-    paquete_peticion_stdout->buffer->stream = malloc(paquete_peticion_stdout->buffer->size);
-
-    int offset = 0;
-    memcpy(paquete_peticion_stdout->buffer->stream + offset, &pid, sizeof(uint32_t));
-    offset += sizeof(uint32_t);
-    memcpy(paquete_peticion_stdout->buffer->stream + offset, &largo_texto, sizeof(uint32_t));
-    offset += sizeof(uint32_t);
-    memcpy(paquete_peticion_stdout->buffer->stream + offset, texto, largo_texto);
-
-    enviar_paquete(fd_conexion, paquete_peticion_stdout);
-
-    eliminar_paquete(paquete_peticion_stdout);
+    log_info(logger, "## Módulo IO conectado (tipo=%d, fd=%d)", tipo, fd);
 }
 
-void *solicitar_sleep(void *fd_conexion_ptr)
+t_io_context *buscar_io_libre(role_code tipo)
 {
-    int fd_conexion = *((int *)fd_conexion_ptr);
+    if (listado_io == NULL)
+        return NULL;
 
-    t_paquete *paquete_peticion_sleep = malloc(sizeof(t_paquete));
-    paquete_peticion_sleep->codigo_operacion = OP_SLEEP_REQUEST;
-    paquete_peticion_sleep->buffer = malloc(sizeof(t_buffer));
+    for (int i = 0; i < list_size(listado_io); i++)
+    {
+        t_io_context *io = list_get(listado_io, i);
 
-    uint32_t pid = 1;
-    uint32_t tiempo_sleep = 3000;
+        pthread_mutex_lock(&io->mutex);
 
-    paquete_peticion_sleep->buffer->size = sizeof(uint32_t) * 2;
-    paquete_peticion_sleep->buffer->stream = malloc(paquete_peticion_sleep->buffer->size);
+        if (io->tipo == tipo && io->libre)
+        {
+            io->libre = false;
+            pthread_mutex_unlock(&io->mutex);
+            return io;
+        }
 
-    int offset = 0;
-    memcpy(paquete_peticion_sleep->buffer->stream + offset, &pid, sizeof(uint32_t));
-    offset += sizeof(uint32_t);
-    memcpy(paquete_peticion_sleep->buffer->stream + offset, &tiempo_sleep, sizeof(uint32_t));
+        pthread_mutex_unlock(&io->mutex);
+    }
 
-    enviar_paquete(fd_conexion, paquete_peticion_sleep);
-
-    eliminar_paquete(paquete_peticion_sleep);
-}
-
-void *solicitar_io(void *fd_conexion_ptr)
-{
-    // El handshake y el despacho por rol (ROLE_CPU vs ROLE_IO_*) ya se
-    // resolvieron en el accept loop de main.c antes de crear este hilo:
-    // acá solo llegan conexiones de IO.
-    log_info(logger, "## Cliente IO conectado al scheduler");
-
-    int pid = 0; // TODO: obtener el PID del paquete
-
-    log_info(logger, "## PID: %d Inicio de IO\n", pid);
-
-    // TODO: aca deberia haber un switch que lea los codigos de operacion y ejecute la funcion correspondiente (atender_stdin, atender_stdout, atender_sleep)
-    // solicitar_sleep(fd_conexion_ptr);
-    solicitar_stdout(fd_conexion_ptr);
-    // solicitar_stdin(fd_conexion_ptr);
-
-    log_info(logger, "## PID: %d Fin de IO\n", pid);
-
-    free(fd_conexion_ptr);
     return NULL;
+}
+
+void liberar_io(t_io_context *io)
+{
+    pthread_mutex_lock(&io->mutex);
+    io->libre = true;
+    pthread_mutex_unlock(&io->mutex);
+}
+
+int solicitar_sleep(t_io_context *io, uint32_t pid, uint32_t tiempo_sleep)
+{
+    uint32_t size = sizeof(uint32_t) * 2;
+    void *stream = malloc(size);
+    if (stream == NULL)
+    {
+        log_error(logger, "## (%d) Error al alocar stream para SLEEP", pid);
+        return -1;
+    }
+
+    memcpy(stream, &pid, sizeof(uint32_t));
+    memcpy((char *)stream + sizeof(uint32_t), &tiempo_sleep, sizeof(uint32_t));
+
+    if (enviar_y_eliminar_paquete(io->fd, OP_SLEEP_REQUEST, stream, size) == -1)
+    {
+        log_error(logger, "## (%d) Error al enviar pedido de SLEEP al módulo IO", pid);
+        return -1;
+    }
+
+    t_paquete *respuesta = recibir_paquete_socket(io->fd);
+    if (respuesta == NULL || respuesta->codigo_operacion != OP_SLEEP_END)
+    {
+        log_error(logger, "## (%d) Error al recibir fin de SLEEP del módulo IO", pid);
+        eliminar_paquete(respuesta);
+        return -1;
+    }
+
+    eliminar_paquete(respuesta);
+    return 0;
 }
