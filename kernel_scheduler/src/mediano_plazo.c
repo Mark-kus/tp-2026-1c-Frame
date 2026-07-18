@@ -51,9 +51,6 @@ static void *rutina_timer_suspension(void *arg)
 
     usleep(tiempo_suspension_ms * 1000);
 
-    pthread_mutex_lock(&mutex_timers_suspension);
-    bool cancelado = timer_suspension->cancelado;
-    pthread_mutex_unlock(&mutex_timers_suspension);
     // Propiedad por remocion: el que logra sacarlo de la lista es el dueño y el que lo
     // libera. Si eliminar_timer_suspension() llego primero, esto devuelve NULL y no hay
     // nada que hacer. Reemplaza al flag `cancelado`, que se leia despues de que el otro

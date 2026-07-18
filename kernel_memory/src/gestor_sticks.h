@@ -130,25 +130,4 @@ void obtener_sticks_y_tamanios(t_list *lista, uint32_t *out_cantidad, uint32_t *
  */
 void mover_segmento_en_stick(t_list *tabla_de_sticks, int base_vieja, int base_nueva, int tamanio);
 
-/**
- * @brief Lee `tamanio` bytes a partir de la dirección física global
- * `direccion_global`, repartiendo el pedido entre los sticks que
- * correspondan (traduce a offset local por cada uno, igual que
- * mover_segmento_en_stick).
- *
- * @return void* Buffer malloc'd con los bytes leídos (el caller lo libera),
- * o NULL si algún stick no responde o la dirección queda fuera de rango.
- */
-void *leer_memoria_stick(t_list *tabla_de_sticks, int direccion_global, int tamanio);
-
-/**
- * @brief Escribe `tamanio` bytes de `datos` a partir de la dirección física
- * global `direccion_global`, repartiendo la escritura entre los sticks que
- * correspondan.
- *
- * @return int 0 en éxito, -1 si algún stick no responde o la dirección
- * queda fuera de rango.
- */
-int escribir_memoria_stick(t_list *tabla_de_sticks, int direccion_global, int tamanio, void *datos);
-
 #endif

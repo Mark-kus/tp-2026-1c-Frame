@@ -19,6 +19,7 @@
 #include "ciclo_de_instruccion.h"
 #include "contexto.h"
 #include "mmu.h"
+#include "conectar_sock.h"
 #include <commons/string.h>
 
 extern t_log *logger;

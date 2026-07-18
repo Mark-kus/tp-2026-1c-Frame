@@ -78,9 +78,10 @@ void *atender_scheduler(void *fd_conexion_ptr)
             }
 
             int direccion_fisica = segmento->base + desplazamiento;
-            void *datos_leidos = leer_memoria_stick(tabla_de_sticks, direccion_fisica, (int)tamanio);
-            if (datos_leidos == NULL)
+            void *datos_leidos = malloc(tamanio);
+            if (datos_leidos == NULL || leer_rango_global(tabla_de_sticks, direccion_fisica, (int)tamanio, datos_leidos) != 0)
             {
+                free(datos_leidos);
                 enviar_error_memoria(fd_conexion);
                 break;
             }
@@ -138,7 +139,7 @@ void *atender_scheduler(void *fd_conexion_ptr)
             }
 
             int direccion_fisica = segmento->base + desplazamiento;
-            if (escribir_memoria_stick(tabla_de_sticks, direccion_fisica, (int)tamanio, datos) != 0)
+            if (escribir_rango_global(tabla_de_sticks, direccion_fisica, (int)tamanio, datos) != 0)
             {
                 enviar_error_memoria(fd_conexion);
                 break;

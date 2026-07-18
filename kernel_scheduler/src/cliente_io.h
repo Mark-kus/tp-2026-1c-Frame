@@ -50,4 +50,20 @@ void liberar_io(t_io_context *io);
  */
 int solicitar_sleep(t_io_context *io, uint32_t pid, uint32_t tiempo_sleep);
 
+/**
+ * Le pide al módulo IO de tipo STDOUT que imprima `texto` (`largo` bytes, ya
+ * leído de la memoria del proceso) para el proceso `pid`. Bloquea al caller
+ * hasta que el módulo IO confirma (OP_STDOUT_END). Devuelve 0 en éxito, -1 en
+ * error de comunicación.
+ */
+int solicitar_stdout(t_io_context *io, uint32_t pid, char *texto, uint32_t largo);
+
+/**
+ * Le pide al módulo IO de tipo STDIN que lea `cantidad` caracteres por
+ * teclado para el proceso `pid`. Bloquea al caller hasta que el módulo IO
+ * responde. Devuelve un buffer malloc'd de `cantidad` bytes (el caller lo
+ * libera) con lo leído, o NULL si hubo error de comunicación.
+ */
+char *solicitar_stdin(t_io_context *io, uint32_t pid, uint32_t cantidad);
+
 #endif

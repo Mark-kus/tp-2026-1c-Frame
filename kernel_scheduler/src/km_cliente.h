@@ -71,4 +71,18 @@ bool km_desuspender_proceso(uint32_t pid);
 /** Pregunta si el proceso suspendido entraria en memoria SIN compactar. No modifica nada. */
 bool km_proceso_entra_sin_compactar(uint32_t pid);
 
+/**
+ * Lee `tamanio` bytes de la memoria del proceso `pid` a partir de la direccion
+ * logica `dir_logica` (KM traduce [id_segmento | desplazamiento] con su propia
+ * tabla de segmentos). Devuelve un buffer malloc'd (el caller lo libera) con lo
+ * leido, o NULL si fallo (fuera de segmento, error de comunicacion, etc).
+ */
+void *km_leer_memoria(uint32_t pid, uint32_t dir_logica, uint32_t tamanio);
+
+/**
+ * Escribe `tamanio` bytes de `datos` en la memoria del proceso `pid` a partir
+ * de la direccion logica `dir_logica`. Devuelve true en exito.
+ */
+bool km_escribir_memoria(uint32_t pid, uint32_t dir_logica, uint32_t tamanio, void *datos);
+
 #endif

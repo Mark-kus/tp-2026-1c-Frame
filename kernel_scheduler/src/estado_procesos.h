@@ -156,15 +156,4 @@ t_PCB *tomar_proximo_listo(void);
  */
 int mover_a_estado(t_PCB *pcb, t_estado_proceso nuevo_estado);
 
-/**
- * Descripción: Igual que cambiar_estado(), pero insertando al PRINCIPIO de
- * la lista del estado destino en vez de al final. Uso excepcional: procesos
- * desalojados por compactación de memoria (ver enunciado).
- *
- * @param pcb Proceso cuyo estado se quiere cambiar.
- * @param nuevo_estado Enum del estado destino.
- * @return 0 si el cambio se realizó correctamente, -1 en caso de error.
- */
-int cambiar_estado_al_frente(t_PCB *pcb, t_estado_proceso nuevo_estado);
-
 #endif

@@ -131,7 +131,6 @@ typedef enum
     CPU_FINISH,
     EXECUTE_PROCESS,
     CHECK_INTERRUPT,
-    OP_IDENTIFICAR_CPU, // CPU -> Scheduler: manda su identificador (argv), una vez, tras el handshake de despacho
     OP_INFORMAR_TAMANIO,
     OP_INFORMAR_CORRUPCION,
     OP_INFORMAR_COMPACTACION,

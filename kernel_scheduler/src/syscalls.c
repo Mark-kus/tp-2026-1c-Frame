@@ -221,16 +221,145 @@ static void manejar_mutex_unlock(t_PCB *pcb, t_solicitud_syscall *solicitud)
     }
 }
 
-// Stub temporal para STDIN/STDOUT: aplica la transicion de estado correcta
-// (BLOCK + timer de suspension via mediano_plazo) pero todavia no dispara el
-// pedido real al modulo IO, porque necesitan leer/escribir la memoria del
-// proceso via Kernel Memory (conexion todavia no expuesta). Eso queda para
-// la proxima pasada.
-static void manejar_io_pendiente(t_PCB *pcb, const char *nombre_syscall)
+// Args de los hilos de STDIN/STDOUT que evitan bloquear loop_escuchar_cpu
+// mientras se espera al módulo IO y/o a Kernel Memory.
+typedef struct
 {
-    log_warning(logger, "## (%d) IO real de %s todavía no implementada; el proceso queda en BLOCK",
-                pcb->PID, nombre_syscall);
+    t_PCB *pcb;
+    uint32_t dir_logica;
+    uint32_t tamanio;
+} t_solicitud_io_memoria;
+
+// STDOUT real: lee `tamanio` bytes de la memoria del proceso (Kernel Memory
+// traduce dir_logica con la tabla de segmentos real del PID) y se los manda
+// al módulo IO de tipo STDOUT para que los imprima.
+static void *hilo_stdout(void *arg)
+{
+    t_solicitud_io_memoria *info = arg;
+
+    void *contenido = km_leer_memoria(info->pcb->PID, info->dir_logica, info->tamanio);
+    if (contenido == NULL)
+    {
+        log_error(logger, "## (%d) STDOUT: no se pudo leer memoria (dir_logica=%u, tamanio=%u)",
+                  info->pcb->PID, info->dir_logica, info->tamanio);
+        desbloquear_proceso(info->pcb);
+        free(info);
+        return NULL;
+    }
+
+    t_io_context *io = buscar_io_libre(ROLE_IO_STDOUT);
+    if (io == NULL)
+    {
+        log_error(logger, "## (%d) No hay módulo IO de tipo STDOUT conectado/libre", info->pcb->PID);
+        free(contenido);
+        desbloquear_proceso(info->pcb);
+        free(info);
+        return NULL;
+    }
+
+    solicitar_stdout(io, info->pcb->PID, contenido, info->tamanio);
+    liberar_io(io);
+    free(contenido);
+
+    desbloquear_proceso(info->pcb);
+
+    free(info);
+    return NULL;
+}
+
+static void manejar_stdout(t_PCB *pcb, t_solicitud_syscall *solicitud)
+{
+    if (solicitud->cantidad_argumentos < 2)
+    {
+        log_error(logger, "## (%d) STDOUT necesita dirección lógica y tamaño", pcb->PID);
+        cambiar_estado(pcb, LISTO);
+        return;
+    }
+
+    uint32_t dir_logica = (uint32_t)strtoul(solicitud->argumentos[0], NULL, 10);
+    uint32_t tamanio = (uint32_t)strtoul(solicitud->argumentos[1], NULL, 10);
+
     bloquear_proceso(pcb);
+
+    t_solicitud_io_memoria *info = malloc(sizeof(t_solicitud_io_memoria));
+    info->pcb = pcb;
+    info->dir_logica = dir_logica;
+    info->tamanio = tamanio;
+
+    pthread_t hilo;
+    if (pthread_create(&hilo, NULL, hilo_stdout, info) != 0)
+    {
+        log_error(logger, "No se pudo crear el hilo de STDOUT para el proceso %d", pcb->PID);
+        free(info);
+        return;
+    }
+    pthread_detach(hilo);
+}
+
+// STDIN real: le pide al módulo IO de tipo STDIN que lea `tamanio` caracteres
+// y escribe el resultado en la memoria del proceso en dir_logica.
+static void *hilo_stdin(void *arg)
+{
+    t_solicitud_io_memoria *info = arg;
+
+    t_io_context *io = buscar_io_libre(ROLE_IO_STDIN);
+    if (io == NULL)
+    {
+        log_error(logger, "## (%d) No hay módulo IO de tipo STDIN conectado/libre", info->pcb->PID);
+        desbloquear_proceso(info->pcb);
+        free(info);
+        return NULL;
+    }
+
+    char *contenido = solicitar_stdin(io, info->pcb->PID, info->tamanio);
+    liberar_io(io);
+
+    if (contenido == NULL)
+    {
+        log_error(logger, "## (%d) STDIN: no se pudo leer del módulo IO", info->pcb->PID);
+        desbloquear_proceso(info->pcb);
+        free(info);
+        return NULL;
+    }
+
+    if (!km_escribir_memoria(info->pcb->PID, info->dir_logica, info->tamanio, contenido))
+        log_error(logger, "## (%d) STDIN: no se pudo escribir el resultado en memoria (dir_logica=%u, tamanio=%u)",
+                  info->pcb->PID, info->dir_logica, info->tamanio);
+
+    free(contenido);
+    desbloquear_proceso(info->pcb);
+
+    free(info);
+    return NULL;
+}
+
+static void manejar_stdin(t_PCB *pcb, t_solicitud_syscall *solicitud)
+{
+    if (solicitud->cantidad_argumentos < 2)
+    {
+        log_error(logger, "## (%d) STDIN necesita dirección lógica y tamaño", pcb->PID);
+        cambiar_estado(pcb, LISTO);
+        return;
+    }
+
+    uint32_t dir_logica = (uint32_t)strtoul(solicitud->argumentos[0], NULL, 10);
+    uint32_t tamanio = (uint32_t)strtoul(solicitud->argumentos[1], NULL, 10);
+
+    bloquear_proceso(pcb);
+
+    t_solicitud_io_memoria *info = malloc(sizeof(t_solicitud_io_memoria));
+    info->pcb = pcb;
+    info->dir_logica = dir_logica;
+    info->tamanio = tamanio;
+
+    pthread_t hilo;
+    if (pthread_create(&hilo, NULL, hilo_stdin, info) != 0)
+    {
+        log_error(logger, "No se pudo crear el hilo de STDIN para el proceso %d", pcb->PID);
+        free(info);
+        return;
+    }
+    pthread_detach(hilo);
 }
 
 // Args del hilo que espera el fin del SLEEP sin bloquear loop_escuchar_cpu.
@@ -295,13 +424,9 @@ static void manejar_sleep(t_PCB *pcb, t_solicitud_syscall *solicitud)
     pthread_detach(hilo);
 }
 
-// Stub temporal para memoria/INIT_PROC: no implementa la operación real
-// (todavía no hay conexión expuesta a Kernel Memory), reencola en LISTO
-// para no perder el proceso.
-static void manejar_pendiente(t_PCB *pcb, const char *nombre_syscall)
-    // INIT_PROC crea un proceso NUEVO; el padre no se bloquea, sigue ejecutando.
-    // Los argumentos llegan como literales del pseudocódigo: [0] = path, [1] = prioridad.
-    static void manejar_init_proc(t_PCB *padre, t_solicitud_syscall *solicitud)
+// INIT_PROC crea un proceso NUEVO; el padre no se bloquea, sigue ejecutando.
+// Los argumentos llegan como literales del pseudocódigo: [0] = path, [1] = prioridad.
+static void manejar_init_proc(t_PCB *padre, t_solicitud_syscall *solicitud)
 {
     if (solicitud->cantidad_argumentos < 2)
     {
@@ -409,8 +534,12 @@ void atender_syscall(t_cpu_context *cpu, t_PCB *pcb, t_solicitud_syscall *solici
         break;
 
     case INST_STDIN:
+        manejar_stdin(pcb, solicitud);
+        liberar_cpu(cpu);
+        break;
+
     case INST_STDOUT:
-        manejar_io_pendiente(pcb, solicitud->nombre);
+        manejar_stdout(pcb, solicitud);
         liberar_cpu(cpu);
         break;
 
