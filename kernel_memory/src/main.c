@@ -42,6 +42,7 @@ int main(int argc, char *argv[])
     log_info(logger, "Scripts basepath configurado: %s", scripts_basepath);
 
     inicializar_semaforos();
+    gestor_swap_init();
     sticks_conectados = inicializar_lista();
 
     char *puerto_escucha = config_get_required(config, "PORT_KERNEL_MEMORY");

@@ -129,6 +129,11 @@ typedef enum
     OP_INFORMAR_TAMANIO,
     OP_INFORMAR_CORRUPCION,
     // SWAP
+    OP_SWAP_INFO,                 // swap informa a KM tamaño total y tamaño de bloque
+    OP_SWAP_LEER_BLOQUE,          // KM a swap pide leer un bloque
+    OP_SWAP_ESCRIBIR_BLOQUE,      // KM a swap pide escribir un bloque
+    OP_SWAP_RESPUESTA_LECTURA,    // swap a KM contenido leído (o status -1 si error)
+    OP_SWAP_RESPUESTA_ESCRITURA,  // swap a KM status de la escritura
 
     // IO
     OP_STDIN_REQUEST,
