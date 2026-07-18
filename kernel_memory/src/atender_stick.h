@@ -13,7 +13,7 @@
 #include <stdint.h>
 
 extern t_log *logger;
-extern t_list *sticks_conectados;
+extern t_list *tabla_de_sticks;
 
 void *atender_stick(void *fd_conexion_ptr);
 

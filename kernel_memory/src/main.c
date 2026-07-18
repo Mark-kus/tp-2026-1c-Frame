@@ -3,8 +3,11 @@
 
 // Definir logger como variable global
 t_log *logger;
-t_list *sticks_conectados;
+t_list *tabla_de_sticks;
+t_list *tabla_de_segmentos;
 int fd_scheduler = -1;
+uint32_t TAM_MAX_SEGMENTO = 0;
+t_algoritmo ALLOCATION_STRATEGY;
 
 int main(int argc, char *argv[])
 {
@@ -35,15 +38,36 @@ int main(int argc, char *argv[])
 
     // Tamaño máximo de segmento (usado por la MMU del CPU vía OP_MEMORY_LAYOUT_REQUEST)
     char *segment_max_str = config_get_required(config, "SEGMENT_MAX_SIZE");
-    uint32_t tam_max_segmento = (uint32_t)strtoul(segment_max_str, NULL, 10);
+    TAM_MAX_SEGMENTO = (uint32_t)strtoul(segment_max_str, NULL, 10);
+
+    // Asignamos el enum ALLOCATION_STRATEGY según la configuración
+    char *config_algoritmo;
+    config_algoritmo = config_get_required(config, "ALLOCATION_STRATEGY");
+    if (strcmp(config_algoritmo, "BEST") == 0)
+    {
+        ALLOCATION_STRATEGY = BEST;
+    }
+    else if (strcmp(config_algoritmo, "WORST") == 0)
+    {
+        ALLOCATION_STRATEGY = WORST;
+    }
+    else
+    {
+        log_error(logger, "ALLOCATION_STRATEGY inválido en la configuración: %s", config_algoritmo);
+        config_destroy(config);
+        log_destroy(logger);
+        abort();
+    }
 
     gestor_instrucciones_init(scripts_basepath);
     gestor_contexto_init();
     log_info(logger, "Scripts basepath configurado: %s", scripts_basepath);
 
     inicializar_semaforos();
+    tabla_de_sticks = inicializar_tabla_sticks();
+    tabla_de_segmentos = inicializar_tabla_segmentos();
+    inicializar_tabla_segmentos();
     gestor_swap_init();
-    sticks_conectados = inicializar_lista();
 
     char *puerto_escucha = config_get_required(config, "PORT_KERNEL_MEMORY");
     int fd_escucha = iniciar_servidor(puerto_escucha);

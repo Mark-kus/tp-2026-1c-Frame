@@ -8,6 +8,7 @@
 #include <commons/log.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <mensajes.h>
 
 extern t_log *logger;
 
@@ -27,7 +28,7 @@ typedef struct
  *
  * @return t_list* Retorna un puntero a la nueva lista vacía.
  */
-t_list *inicializar_lista();
+t_list *inicializar_tabla_sticks();
 
 /**
  * @brief Agrega un nuevo stick al final de la lista calculando su base global automáticamente (thread-safe).
@@ -78,5 +79,26 @@ t_stick *buscar_stick_por_rango(t_list *lista, int numero);
 void destruir_lista(t_list *lista);
 
 void calcular_memoria_total(t_list *lista, uint32_t *memoria_total);
+
+/**
+ * @brief Obtiene la lista de sticks y sus tamaños.
+ *
+ * @param lista Puntero a la lista de sticks.
+ * @param out_cantidad Puntero a la variable donde se guardará la cantidad de sticks.
+ * @param out_sizes Puntero a la variable donde se guardará el arreglo de tamaños.
+ * @return void* Puntero al arreglo de tamaños.
+ */
+void *obtener_sticks_y_tamanios(t_list *lista, uint32_t *out_cantidad, uint32_t *out_sizes);
+
+/**
+ * @brief Se encarga de mapear las direcciones globales a los sticks correspondientes 
+ * y fragmentar el movimiento si el segmento se cruza de sticks.
+ * 
+ * @param tabla_de_sticks Puntero a la lista de sticks.
+ * @param base_vieja Base original global.
+ * @param base_nueva Nueva base global.
+ * @param tamanio Tamaño total del segmento a mover.
+ */
+void mover_segmento_en_stick(t_list *tabla_de_sticks, int base_vieja, int base_nueva, int tamanio);
 
 #endif

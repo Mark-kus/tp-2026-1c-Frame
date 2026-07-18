@@ -1,43 +1,100 @@
 #ifndef GESTOR_SEGMENTOS_H_
 #define GESTOR_SEGMENTOS_H_
 
-#include <stdint.h>
-#include <commons/collections/dictionary.h>
-#include <commons/log.h>
-#include <structs.h>
+#include <stdlib.h>
+#include <stdbool.h>
+#include <pthread.h>
+#include <commons/collections/list.h>
 
-extern t_log *logger;
+// --- ESTRUCTURA ---
+typedef struct
+{
+    int pid;
+    int id_segmento;
+    int base;
+    int tamanio;
+} t_segmento;
 
-// ============================================================================
-// TABLAS DE SEGMENTOS POR PID
-// ============================================================================
+typedef enum
+{
+    BEST,
+    WORST
+} t_algoritmo;
 
-void gestor_segmentos_init(uint32_t tam_max_segmento);
+// --- VARIABLES GLOBALES PARA LOS CLOSURES ---
+extern int pid_a_borrar;
+extern int id_segmento_a_borrar;
+extern int pid_a_filtrar;
 
-// Devuelve la tabla de segmentos del PID (por copia). Si el PID no tiene tabla,
-// devuelve una tabla vacía (cantidad=0, entradas=NULL) e inicializa una entrada
-// vacía persistente para futuras consultas.
-t_tabla_segmentos gestor_segmentos_obtener(uint32_t pid);
+// Mutex global para proteger la tabla de segmentos
+extern pthread_mutex_t mutex_tabla_segmentos;
 
-// Reemplaza (o crea) la tabla de segmentos del PID. Toma copia del array de entradas.
-void gestor_segmentos_guardar(uint32_t pid, const t_entrada_segmento *entradas, uint32_t cantidad);
+/**
+ * @brief Inicializa la tabla de segmentos y el Mutex.
+ *
+ * Utiliza list_create() de la biblioteca commons [1, 2].
+ *
+ * @return t_list* Retorna un puntero a la nueva lista vacía.
+ */
+t_list *inicializar_tabla_segmentos();
 
-void gestor_segmentos_destroy(void);
+/**
+ * @brief Agrega un nuevo segmento a la tabla de forma segura (thread-safe).
+ *
+ * @param lista Puntero a la tabla de segmentos.
+ * @param pid ID del proceso dueño del segmento.
+ * @param id_segmento ID del segmento.
+ * @param base Dirección base (dónde empieza).
+ * @param tamanio Tamaño total del segmento.
+ */
+void agregar_segmento(t_list *lista, int pid, int id_segmento, int base, int tamanio);
 
-// ============================================================================
-// LAYOUT GLOBAL DE MEMORIA (TAM_MAX_SEGMENTO + sticks registrados)
-// ============================================================================
+/**
+ * @brief Elimina de la tabla el segmento especificado por PID y Segment ID (thread-safe).
+ *
+ * @param lista Puntero a la tabla de segmentos.
+ * @param pid ID del proceso.
+ * @param id_segmento ID del segmento a borrar.
+ */
+void eliminar_segmento_por_ids(t_list *lista, int pid, int id_segmento);
 
-// Devuelve el TAM_MAX_SEGMENTO configurado (definido en gestor_segmentos_init).
-uint32_t gestor_segmentos_get_tam_max(void);
+/**
+ * @brief Compacta la memoria administrativa y delega el corrimiento físico a una función externa (Stop-The-World).
+ *
+ * Ordena la tabla de segmentos por base. Itera los segmentos y, si detecta un hueco,
+ * actualiza la base administrativa y llama a la función de corrimiento proporcionada por parámetro.
+ *
+ * @param lista_segmentos Puntero a la tabla de segmentos.
+ * @param tabla_de_sticks Puntero a la lista de sticks.
+ * @param funcion_corrimiento Puntero a la función que realizará el movimiento de memoria y envío de mensajes.
+ */
+void compactar_memoria(t_list *lista_segmentos, t_list *tabla_de_sticks, void (*funcion_corrimiento)(t_list *tabla_de_sticks, int base_vieja, int base_nueva, int tamanio));
 
-// Se llama cuando un memory_stick notifica su tamaño al conectarse.
-// Los sticks quedan almacenados en orden de registración.
-void gestor_segmentos_registrar_stick(uint32_t size_bytes);
+/**
+ * @brief Busca la mejor base disponible para un nuevo segmento usando Best-Fit o Worst-Fit (thread-safe).
+ *
+ * Itera la tabla de segmentos buscando huecos (espacios libres) entre ellos.
+ * Para BEST: elige el hueco de menor tamaño que sea >= tamanio_requerido.
+ * Para WORST: elige el hueco de mayor tamaño que sea >= tamanio_requerido.
+ *
+ * @param lista Puntero a la tabla de segmentos.
+ * @param tamanio_requerido Tamaño del segmento que se desea ubicar.
+ * @param tamanio_memoria Tamaño total de la memoria (límite máximo).
+ * @param algoritmo Estrategia a utilizar (BEST o WORST).
+ * @return int Retorna la base encontrada para el segmento, o -1 si no hay espacio.
+ */
+int buscar_base_libre(t_list *lista, int tamanio_requerido, int tamanio_memoria, t_algoritmo algoritmo);
 
-// Devuelve un array recién alocado con los sizes de sticks registrados.
-// El caller debe hacer free(). *out_cantidad se completa con la longitud.
-// Devuelve NULL si no hay sticks registrados (out_cantidad = 0).
-uint32_t *gestor_segmentos_get_sticks(uint32_t *out_cantidad);
+/**
+ * @brief Busca todos los segmentos asignados a un PID y los agrega a la lista destino (thread-safe).
+ * 
+ * Utiliza list_filter() para obtener los coincidentes y list_add_all() para anexarlos
+ * a la lista proporcionada por parámetro.
+ * 
+ * @param tabla_segmentos Puntero a la tabla principal de segmentos.
+ * @param pid ID del proceso dueño de los segmentos que queremos buscar.
+ * @param lista_destino Lista (ya inicializada) a la que se le asignarán/agregarán los segmentos encontrados.
+ */
+void obtener_segmentos_por_pid(t_list* tabla_segmentos, int pid, t_tabla_segmentos* lista_destino);
 
 #endif

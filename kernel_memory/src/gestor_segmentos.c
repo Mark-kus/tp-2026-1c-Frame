@@ -1,209 +1,210 @@
 #include "gestor_segmentos.h"
 
-#include <commons/collections/list.h>
-#include <commons/string.h>
-#include <pthread.h>
-#include <stdlib.h>
-#include <string.h>
+// --- VARIABLES GLOBALES PARA LOS CLOSURES ---
 
-// Tabla por PID
-static t_dictionary *tablas_por_pid = NULL;
-static pthread_mutex_t mutex_tablas = PTHREAD_MUTEX_INITIALIZER;
+int pid_a_borrar;
+int id_segmento_a_borrar;
+int pid_a_filtrar;
 
-// Layout global
-static uint32_t tam_max_segmento_global = 0;
-static t_list *sticks_registrados = NULL; // lista de uint32_t*
-static pthread_mutex_t mutex_layout = PTHREAD_MUTEX_INITIALIZER;
+// Mutex global para proteger la tabla de segmentos
+pthread_mutex_t mutex_tabla_segmentos;
 
-static void destruir_tabla(void *arg)
+t_list *inicializar_tabla_segmentos()
 {
-    t_tabla_segmentos *tabla = arg;
-    if (tabla == NULL)
-        return;
-    if (tabla->entradas != NULL)
-        free(tabla->entradas);
-    free(tabla);
+    pthread_mutex_init(&mutex_tabla_segmentos, NULL);
+    return list_create();
 }
 
-void gestor_segmentos_init(uint32_t tam_max_segmento)
+void agregar_segmento(t_list *lista, int pid, int id_segmento, int base, int tamanio)
 {
-    pthread_mutex_lock(&mutex_tablas);
-    if (tablas_por_pid != NULL)
-        dictionary_destroy_and_destroy_elements(tablas_por_pid, destruir_tabla);
-    tablas_por_pid = dictionary_create();
-    pthread_mutex_unlock(&mutex_tablas);
+    t_segmento *nuevo_segmento = malloc(sizeof(t_segmento));
+    nuevo_segmento->pid = pid;
+    nuevo_segmento->id_segmento = id_segmento;
+    nuevo_segmento->base = base;
+    nuevo_segmento->tamanio = tamanio;
 
-    pthread_mutex_lock(&mutex_layout);
-    tam_max_segmento_global = tam_max_segmento;
-    if (sticks_registrados != NULL)
-        list_destroy_and_destroy_elements(sticks_registrados, free);
-    sticks_registrados = list_create();
-    pthread_mutex_unlock(&mutex_layout);
-
-    log_info(logger, "Gestor de segmentos inicializado (TAM_MAX_SEGMENTO=%u)", tam_max_segmento);
+    pthread_mutex_lock(&mutex_tabla_segmentos);
+    list_add(lista, nuevo_segmento); // Agrega al final de la lista [1, 7]
+    pthread_mutex_unlock(&mutex_tabla_segmentos);
 }
 
-t_tabla_segmentos gestor_segmentos_obtener(uint32_t pid)
+/**
+ * @brief Closure para encontrar un segmento por su PID y su ID de segmento.
+ */
+static bool _es_el_segmento_a_borrar(void *ptr)
 {
-    t_tabla_segmentos resultado = {.entradas = NULL, .cantidad = 0};
+    t_segmento *segmento = (t_segmento *)ptr;
+    return (segmento->pid == pid_a_borrar) && (segmento->id_segmento == id_segmento_a_borrar);
+}
 
-    char *clave = string_itoa((int)pid);
-    if (clave == NULL)
-        return resultado;
+/**
+ * @brief Destructor de memoria para un nodo de segmento.
+ */
+static void destruir_segmento(void *ptr)
+{
+    // Como los campos son tipos primitivos (int), con un solo free alcanza.
+    free(ptr);
+}
 
-    pthread_mutex_lock(&mutex_tablas);
+void eliminar_segmento_por_ids(t_list *lista, int pid, int id_segmento)
+{
+    pthread_mutex_lock(&mutex_tabla_segmentos);
 
-    if (dictionary_has_key(tablas_por_pid, clave))
-    {
-        t_tabla_segmentos *almacenada = dictionary_get(tablas_por_pid, clave);
-        resultado.cantidad = almacenada->cantidad;
-        if (almacenada->cantidad > 0 && almacenada->entradas != NULL)
-        {
-            resultado.entradas = malloc(sizeof(t_entrada_segmento) * almacenada->cantidad);
-            if (resultado.entradas != NULL)
-                memcpy(resultado.entradas, almacenada->entradas,
-                       sizeof(t_entrada_segmento) * almacenada->cantidad);
-            else
-                resultado.cantidad = 0;
+    // Seteamos las variables globales para el closure
+    pid_a_borrar = pid;
+    id_segmento_a_borrar = id_segmento;
+
+    // Remueve y libera el primer elemento que cumpla con la doble condición [8, 9]
+    list_remove_and_destroy_by_condition(lista, _es_el_segmento_a_borrar, destruir_segmento);
+
+    pthread_mutex_unlock(&mutex_tabla_segmentos);
+}
+
+/**
+ * @brief Closure auxiliar para ordenar los segmentos de menor a mayor base.
+ */
+static bool _menor_base(void *a, void *b)
+{
+    t_segmento *seg_a = (t_segmento *)a;
+    t_segmento *seg_b = (t_segmento *)b;
+    return seg_a->base <= seg_b->base;
+}
+
+/**
+ * @brief Compacta la memoria administrativa y delega el corrimiento físico a una función externa (Stop-The-World).
+ * 
+ * Ordena la tabla de segmentos por base. Itera los segmentos y, si detecta un hueco, 
+ * actualiza la base administrativa y llama a la función de corrimiento proporcionada por parámetro.
+ * 
+ * @param lista_segmentos Puntero a la tabla de segmentos.
+ * @param tabla_de_sticks Puntero a la lista de sticks.
+ * @param funcion_corrimiento Puntero a la función que realizará el movimiento de memoria y envío de mensajes.
+ */
+void compactar_memoria(t_list* lista_segmentos, t_list* tabla_de_sticks, void (*funcion_corrimiento)(t_list* tabla_de_sticks, int base_vieja, int base_nueva, int tamanio)) {
+    
+    pthread_mutex_lock(&mutex_tabla_segmentos);
+
+    // 1. Ordenamos lógicamente la lista por su base actual de menor a mayor
+    list_sort(lista_segmentos, _menor_base); 
+
+    int base_actual_compactada = 0;
+    int cantidad_segmentos = list_size(lista_segmentos); 
+
+    // 2. Iteramos y procesamos cada segmento
+    for(int i = 0; i < cantidad_segmentos; i++) {
+        t_segmento* segmento = (t_segmento*) list_get(lista_segmentos, i); 
+        
+        // Verificamos si el segmento necesita ser movido (si hay un hueco antes que él)
+        if (segmento->base != base_actual_compactada) {
+            
+            int base_vieja = segmento->base;
+            
+            // A) Actualizar la base en nuestra tabla administrativa
+            segmento->base = base_actual_compactada;
+            
+            // B) Llamar a la función externa delegando la responsabilidad física y de red
+            funcion_corrimiento(tabla_de_sticks, base_vieja, base_actual_compactada, segmento->tamanio);
+        }
+        
+        // Calculamos la próxima base disponible
+        base_actual_compactada += segmento->tamanio;
+    }
+
+    pthread_mutex_unlock(&mutex_tabla_segmentos);
+}
+
+int buscar_base_libre(t_list* lista, int tamanio_requerido, int tamanio_memoria, t_algoritmo algoritmo) {
+    int mejor_base = -1;
+    
+    // Para BEST, buscamos el mínimo, inicializamos con un valor inalcanzable (tamanio_memoria + 1)
+    // Para WORST, buscamos el máximo, inicializamos en -1
+    int tamanio_mejor_hueco = (algoritmo == BEST) ? (tamanio_memoria + 1) : -1;
+
+    pthread_mutex_lock(&mutex_tabla_segmentos);
+
+    // 1. Es vital ordenar la lista por base antes de buscar huecos [1, 4]
+    // (Utiliza el closure '_menor_base' que ya definimos en el código anterior)
+    list_sort(lista, _menor_base);
+
+    int base_libre_actual = 0;
+    int cantidad_segmentos = list_size(lista); // [2]
+
+    // 2. Buscamos huecos ENTRE los segmentos existentes
+    for (int i = 0; i < cantidad_segmentos; i++) {
+        t_segmento* segmento = (t_segmento*) list_get(lista, i); // [3]
+
+        // El tamaño del hueco es la distancia entre donde terminó el anterior y donde empieza este
+        int hueco_tamanio = segmento->base - base_libre_actual;
+
+        // Evaluamos si el hueco nos sirve
+        if (hueco_tamanio >= tamanio_requerido) {
+            if (algoritmo == BEST && hueco_tamanio < tamanio_mejor_hueco) {
+                mejor_base = base_libre_actual;
+                tamanio_mejor_hueco = hueco_tamanio;
+            } else if (algoritmo == WORST && hueco_tamanio > tamanio_mejor_hueco) {
+                mejor_base = base_libre_actual;
+                tamanio_mejor_hueco = hueco_tamanio;
+            }
+        }
+
+        // Avanzamos nuestra "base_libre_actual" hasta el final del segmento que acabamos de leer
+        base_libre_actual = segmento->base + segmento->tamanio;
+    }
+
+    // 3. Chequeamos el último hueco (desde que terminó el último segmento hasta el fin de la memoria)
+    int hueco_final_tamanio = tamanio_memoria - base_libre_actual;
+    
+    if (hueco_final_tamanio >= tamanio_requerido) {
+        if (algoritmo == BEST && hueco_final_tamanio < tamanio_mejor_hueco) {
+            mejor_base = base_libre_actual;
+        } else if (algoritmo == WORST && hueco_final_tamanio > tamanio_mejor_hueco) {
+            mejor_base = base_libre_actual;
         }
     }
-    else
-    {
-        // Inicialización lazy: tabla vacía persistente
-        t_tabla_segmentos *nueva = malloc(sizeof(t_tabla_segmentos));
-        if (nueva != NULL)
-        {
-            nueva->entradas = NULL;
-            nueva->cantidad = 0;
-            dictionary_put(tablas_por_pid, clave, nueva);
-            log_info(logger, "PID: %u - Tabla de segmentos inicializada vacía", pid);
-        }
-    }
 
-    pthread_mutex_unlock(&mutex_tablas);
-    free(clave);
-    return resultado;
+    pthread_mutex_unlock(&mutex_tabla_segmentos);
+
+    return mejor_base;
 }
 
-void gestor_segmentos_guardar(uint32_t pid, const t_entrada_segmento *entradas, uint32_t cantidad)
-{
-    char *clave = string_itoa((int)pid);
-    if (clave == NULL)
-        return;
-
-    t_tabla_segmentos *copia = malloc(sizeof(t_tabla_segmentos));
-    if (copia == NULL)
-    {
-        free(clave);
-        return;
-    }
-    copia->cantidad = cantidad;
-    if (cantidad > 0 && entradas != NULL)
-    {
-        copia->entradas = malloc(sizeof(t_entrada_segmento) * cantidad);
-        if (copia->entradas == NULL)
-        {
-            free(copia);
-            free(clave);
-            return;
-        }
-        memcpy(copia->entradas, entradas, sizeof(t_entrada_segmento) * cantidad);
-    }
-    else
-    {
-        copia->entradas = NULL;
-    }
-
-    pthread_mutex_lock(&mutex_tablas);
-
-    if (dictionary_has_key(tablas_por_pid, clave))
-    {
-        t_tabla_segmentos *anterior = dictionary_remove(tablas_por_pid, clave);
-        destruir_tabla(anterior);
-    }
-    dictionary_put(tablas_por_pid, clave, copia);
-
-    pthread_mutex_unlock(&mutex_tablas);
-
-    log_info(logger, "PID: %u - Tabla de segmentos actualizada (%u entradas)", pid, cantidad);
-    free(clave);
+/**
+ * @brief Closure interno para filtrar segmentos según su PID.
+ * 
+ * @param ptr Puntero al elemento actual de la iteración.
+ * @return true Si el PID del segmento coincide con 'pid_a_filtrar'.
+ */
+static bool _es_del_pid(void* ptr) {
+    t_segmento* segmento = (t_segmento*) ptr;
+    return segmento->pid == pid_a_filtrar;
 }
 
-void gestor_segmentos_destroy(void)
-{
-    pthread_mutex_lock(&mutex_tablas);
-    if (tablas_por_pid != NULL)
-    {
-        dictionary_destroy_and_destroy_elements(tablas_por_pid, destruir_tabla);
-        tablas_por_pid = NULL;
-    }
-    pthread_mutex_unlock(&mutex_tablas);
+/**
+ * @brief Busca todos los segmentos asignados a un PID y los agrega a la lista destino (thread-safe).
+ * 
+ * Utiliza list_filter() para obtener los coincidentes y list_add_all() para anexarlos
+ * a la lista proporcionada por parámetro.
+ * 
+ * @param tabla_segmentos Puntero a la tabla principal de segmentos.
+ * @param pid ID del proceso dueño de los segmentos que queremos buscar.
+ * @param lista_destino Lista (ya inicializada) a la que se le asignarán/agregarán los segmentos encontrados.
+ */
+void obtener_segmentos_por_pid(t_list* tabla_segmentos, int pid, t_tabla_segmentos* lista_destino) {
+    
+    // Bloqueamos el mutex para garantizar que la tabla principal no cambie durante el filtrado
+    pthread_mutex_lock(&mutex_tabla_segmentos);
 
-    pthread_mutex_lock(&mutex_layout);
-    if (sticks_registrados != NULL)
-    {
-        list_destroy_and_destroy_elements(sticks_registrados, free);
-        sticks_registrados = NULL;
-    }
-    tam_max_segmento_global = 0;
-    pthread_mutex_unlock(&mutex_layout);
-}
+    pid_a_filtrar = pid;
 
-// ============================================================================
-// LAYOUT GLOBAL
-// ============================================================================
+    // 1. list_filter retorna una NUEVA lista temporal con los elementos que cumplen la condición [4, 5]
+    t_list* segmentos_filtrados = list_filter(tabla_segmentos, _es_del_pid);
 
-uint32_t gestor_segmentos_get_tam_max(void)
-{
-    pthread_mutex_lock(&mutex_layout);
-    uint32_t v = tam_max_segmento_global;
-    pthread_mutex_unlock(&mutex_layout);
-    return v;
-}
+    // 2. list_add_all agrega de forma masiva los elementos de la lista filtrada al final de tu lista destino [1-3]
+    list_add_all(lista_destino, segmentos_filtrados);
 
-void gestor_segmentos_registrar_stick(uint32_t size_bytes)
-{
-    uint32_t *copia = malloc(sizeof(uint32_t));
-    if (copia == NULL)
-        return;
-    *copia = size_bytes;
+    // 3. Destruimos la lista temporal que creó list_filter para no perder memoria.
+    // OJO: Usamos explícitamente list_destroy() y no list_destroy_and_destroy_elements().
+    // Esto destruye solo la estructura de la lista temporal, manteniendo intactos los segmentos en la memoria [6, 7].
+    list_destroy(segmentos_filtrados);
 
-    pthread_mutex_lock(&mutex_layout);
-    if (sticks_registrados == NULL)
-        sticks_registrados = list_create();
-    list_add(sticks_registrados, copia);
-    int idx = list_size(sticks_registrados) - 1;
-    pthread_mutex_unlock(&mutex_layout);
-
-    log_info(logger, "Stick %d registrado (size=%u bytes)", idx, size_bytes);
-}
-
-uint32_t *gestor_segmentos_get_sticks(uint32_t *out_cantidad)
-{
-    pthread_mutex_lock(&mutex_layout);
-    uint32_t cantidad = sticks_registrados != NULL ? (uint32_t)list_size(sticks_registrados) : 0;
-    if (cantidad == 0)
-    {
-        pthread_mutex_unlock(&mutex_layout);
-        if (out_cantidad)
-            *out_cantidad = 0;
-        return NULL;
-    }
-
-    uint32_t *arr = malloc(cantidad * sizeof(uint32_t));
-    if (arr == NULL)
-    {
-        pthread_mutex_unlock(&mutex_layout);
-        if (out_cantidad)
-            *out_cantidad = 0;
-        return NULL;
-    }
-
-    for (uint32_t i = 0; i < cantidad; i++)
-        arr[i] = *(uint32_t *)list_get(sticks_registrados, i);
-
-    pthread_mutex_unlock(&mutex_layout);
-    if (out_cantidad)
-        *out_cantidad = cantidad;
-    return arr;
+    pthread_mutex_unlock(&mutex_tabla_segmentos);
 }
