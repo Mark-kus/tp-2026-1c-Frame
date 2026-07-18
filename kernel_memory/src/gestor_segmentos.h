@@ -63,9 +63,10 @@ void eliminar_segmento_por_ids(t_list *lista, int pid, int id_segmento);
  * actualiza la base administrativa y llama a la función de corrimiento proporcionada por parámetro.
  * 
  * @param lista_segmentos Puntero a la tabla de segmentos.
+ * @param tabla_de_sticks Puntero a la lista de sticks.
  * @param funcion_corrimiento Puntero a la función que realizará el movimiento de memoria y envío de mensajes.
  */
-void compactar_memoria(t_list* lista_segmentos, void (*funcion_corrimiento)(int base_vieja, int base_nueva, int tamanio));
+void compactar_memoria(t_list* lista_segmentos, t_list* tabla_de_sticks, void (*funcion_corrimiento)(t_list* tabla_de_sticks, int base_vieja, int base_nueva, int tamanio));
 
 /**
  * @brief Busca la mejor base disponible para un nuevo segmento usando Best-Fit o Worst-Fit (thread-safe).

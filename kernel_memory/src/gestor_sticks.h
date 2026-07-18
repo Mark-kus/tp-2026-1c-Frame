@@ -8,6 +8,7 @@
 #include <commons/log.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <mensajes.h>
 
 extern t_log *logger;
 
@@ -78,5 +79,16 @@ t_stick *buscar_stick_por_rango(t_list *lista, int numero);
 void destruir_lista(t_list *lista);
 
 void calcular_memoria_total(t_list *lista, uint32_t *memoria_total);
+
+/**
+ * @brief Se encarga de mapear las direcciones globales a los sticks correspondientes 
+ * y fragmentar el movimiento si el segmento se cruza de sticks.
+ * 
+ * @param tabla_de_sticks Puntero a la lista de sticks.
+ * @param base_vieja Base original global.
+ * @param base_nueva Nueva base global.
+ * @param tamanio Tamaño total del segmento a mover.
+ */
+void mover_segmento_en_stick(t_list *tabla_de_sticks, int base_vieja, int base_nueva, int tamanio);
 
 #endif

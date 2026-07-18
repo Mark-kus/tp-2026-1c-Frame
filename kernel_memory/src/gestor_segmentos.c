@@ -76,9 +76,10 @@ static bool _menor_base(void *a, void *b)
  * actualiza la base administrativa y llama a la función de corrimiento proporcionada por parámetro.
  * 
  * @param lista_segmentos Puntero a la tabla de segmentos.
+ * @param tabla_de_sticks Puntero a la lista de sticks.
  * @param funcion_corrimiento Puntero a la función que realizará el movimiento de memoria y envío de mensajes.
  */
-void compactar_memoria(t_list* lista_segmentos, void (*funcion_corrimiento)(int base_vieja, int base_nueva, int tamanio)) {
+void compactar_memoria(t_list* lista_segmentos, t_list* tabla_de_sticks, void (*funcion_corrimiento)(t_list* tabla_de_sticks, int base_vieja, int base_nueva, int tamanio)) {
     
     pthread_mutex_lock(&mutex_tabla_segmentos);
 
@@ -101,7 +102,7 @@ void compactar_memoria(t_list* lista_segmentos, void (*funcion_corrimiento)(int 
             segmento->base = base_actual_compactada;
             
             // B) Llamar a la función externa delegando la responsabilidad física y de red
-            funcion_corrimiento(base_vieja, base_actual_compactada, segmento->tamanio);
+            funcion_corrimiento(tabla_de_sticks, base_vieja, base_actual_compactada, segmento->tamanio);
         }
         
         // Calculamos la próxima base disponible

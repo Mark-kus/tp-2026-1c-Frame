@@ -88,11 +88,17 @@ void *atender_scheduler(void *fd_conexion_ptr)
                 return NULL;
             }
 
-            void mover_segmento_en_stick(int base_vieja, int base_nueva, int tamanio) {
-                
-            }
-            // compactar_memoria(tabla_segmentos, mover_segmento_en_stick);
+            compactar_memoria(tabla_de_segmentos, tabla_de_sticks, mover_segmento_en_stick);
 
+            // Intentar nuevamente buscar base libre después de compactar
+            base_encontrada = buscar_base_libre(tabla_de_segmentos, tamanio_solicitado, *memoria_total, ALLOCATION_STRATEGY);
+            if (base_encontrada != -1) {
+                agregar_segmento(tabla_de_segmentos, pid, sid, base_encontrada, tamanio_solicitado);
+                enviar_ok_memoria(fd_conexion);
+            } else {
+                log_error(logger, "No se pudo encontrar espacio libre incluso después de compactar");
+                enviar_error_memoria(fd_conexion);
+            }
 
             break;
         case OP_ELIMINAR_SEGMENTO:
