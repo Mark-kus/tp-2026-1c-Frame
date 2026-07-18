@@ -168,11 +168,19 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    // Identificarse ante el Scheduler (una sola vez, en el canal de despacho)
-    // para que pueda loguear "## CPU <ID CPU> Conectada" con el id real.
+    // Identificarse ante el Scheduler en AMBOS canales (despacho e
+    // interrupciones), con el mismo id, para que pueda loguear "## CPU
+    // <ID CPU> Conectada" y asociar el canal de interrupciones correcto a
+    // esta CPU en su listado_cpus.
     if (enviar_y_eliminar_paquete(fd_scheduler, OP_IDENTIFICAR_CPU, strdup(id_cpu), strlen(id_cpu) + 1) == -1)
     {
-        log_error(logger, "## Error al identificarse ante el Scheduler");
+        log_error(logger, "## Error al identificarse ante el Scheduler (despacho)");
+        abort();
+    }
+
+    if (enviar_y_eliminar_paquete(fd_scheduler_int, OP_IDENTIFICAR_CPU, strdup(id_cpu), strlen(id_cpu) + 1) == -1)
+    {
+        log_error(logger, "## Error al identificarse ante el Scheduler (interrupciones)");
         abort();
     }
 

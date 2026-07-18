@@ -141,6 +141,15 @@ int cambiar_estado(t_PCB *pcb, t_estado_proceso nuevo_estado)
     if (pcb == NULL)
         return -1;
 
+    // Ya está en el estado destino: puede pasar cuando el desalojo (RR/CMN/
+    // compactación) ya lo movió "optimistamente" antes de que llegue la
+    // confirmación asíncrona de la CPU, que también llama a cambiar_estado().
+    // Sin este corte, la segunda llamada re-insertaría el proceso al final
+    // de la lista (o reordenado), pisando una inserción especial como la de
+    // cambiar_estado_al_frente().
+    if (pcb->estado == nuevo_estado)
+        return 0;
+
     t_estado_proceso estado_anterior = pcb->estado;
 
     if (quitar_proceso_de_estado_por_pid(estado_anterior, pcb->PID) != 0)
@@ -151,6 +160,32 @@ int cambiar_estado(t_PCB *pcb, t_estado_proceso nuevo_estado)
         agregar_proceso_a_estado(estado_anterior, pcb);
         return -1;
     }
+
+    registrar_transicion(pcb, estado_anterior, nuevo_estado);
+
+    return 0;
+}
+
+int cambiar_estado_al_frente(t_PCB *pcb, t_estado_proceso nuevo_estado)
+{
+    if (pcb == NULL)
+        return -1;
+
+    if (pcb->estado == nuevo_estado)
+        return 0;
+
+    t_estado_proceso estado_anterior = pcb->estado;
+
+    t_list *lista_destino = obtener_lista_por_estado(nuevo_estado);
+    if (lista_destino == NULL)
+        return -1;
+
+    if (quitar_proceso_de_estado_por_pid(estado_anterior, pcb->PID) != 0)
+        return -1;
+
+    pthread_mutex_lock(&mutex_listado_procesos);
+    list_add_in_index(lista_destino, 0, pcb);
+    pthread_mutex_unlock(&mutex_listado_procesos);
 
     registrar_transicion(pcb, estado_anterior, nuevo_estado);
 

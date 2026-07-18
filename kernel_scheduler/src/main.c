@@ -1,5 +1,53 @@
 #include "main.h"
 
+// Recibe el identificador de la CPU en su canal de interrupciones y lo
+// asocia al t_cpu_context ya registrado por la conexión de despacho
+// (agregar_cpu). Corre en su propio hilo porque puede necesitar reintentar
+// la búsqueda: ambas conexiones llegan por hilos distintos, sin orden
+// garantizado entre sí.
+static void *procesar_conexion_interrupcion(void *fd_ptr)
+{
+    int cliente_fd = *(int *)fd_ptr;
+    free(fd_ptr);
+
+    t_paquete *paquete_id = recibir_paquete_socket(cliente_fd);
+    if (paquete_id == NULL || paquete_id->codigo_operacion != OP_IDENTIFICAR_CPU)
+    {
+        log_error(logger, "No se recibió el identificador de la CPU en el canal de interrupciones");
+        eliminar_paquete(paquete_id);
+        close(cliente_fd);
+        return NULL;
+    }
+
+    char *id_cpu = strdup((char *)paquete_id->buffer->stream);
+    eliminar_paquete(paquete_id);
+
+    t_cpu_context *cpu = NULL;
+    for (int intento = 0; intento < 40 && cpu == NULL; intento++)
+    {
+        cpu = buscar_cpu_por_id(id_cpu);
+        if (cpu == NULL)
+            usleep(50000); // 50ms, hasta ~2s en total
+    }
+
+    if (cpu == NULL)
+    {
+        log_error(logger, "No se encontró la CPU %s para asociar su canal de interrupciones", id_cpu);
+        free(id_cpu);
+        close(cliente_fd);
+        return NULL;
+    }
+
+    pthread_mutex_lock(&cpu->mutex);
+    cpu->fd_interrupciones = cliente_fd;
+    pthread_mutex_unlock(&cpu->mutex);
+
+    log_info(logger, "## CPU %s (interrupciones) conectada", cpu->id);
+
+    free(id_cpu);
+    return NULL;
+}
+
 static void *atender_interrupciones(void *server_fd_ptr)
 {
     int server_fd = *((int *)server_fd_ptr);
@@ -24,7 +72,24 @@ static void *atender_interrupciones(void *server_fd_ptr)
             close(cliente_fd);
             continue;
         }
-        log_info(logger, "CPU (interrupciones) conectada");
+
+        int *fd_ptr = malloc(sizeof(int));
+        if (fd_ptr == NULL)
+        {
+            close(cliente_fd);
+            continue;
+        }
+        *fd_ptr = cliente_fd;
+
+        pthread_t hilo;
+        if (pthread_create(&hilo, NULL, procesar_conexion_interrupcion, fd_ptr) != 0)
+        {
+            log_error(logger, "No se pudo crear el hilo para procesar la conexión de interrupciones");
+            free(fd_ptr);
+            close(cliente_fd);
+            continue;
+        }
+        pthread_detach(hilo);
     }
 
     return NULL;

@@ -279,3 +279,114 @@ void mover_segmento_en_stick(t_list *tabla_de_sticks, int base_vieja, int base_n
         bytes_movidos += bytes_a_mover;
     }
 }
+
+void *leer_memoria_stick(t_list *tabla_de_sticks, int direccion_global, int tamanio)
+{
+    char *resultado = malloc(tamanio);
+    if (resultado == NULL)
+        return NULL;
+
+    int bytes_leidos = 0;
+
+    while (bytes_leidos < tamanio)
+    {
+        int global_actual = direccion_global + bytes_leidos;
+
+        t_stick *stick = buscar_stick_por_rango(tabla_de_sticks, global_actual);
+        if (stick == NULL)
+        {
+            log_error(logger, "Dirección física %d fuera de rango de los sticks", global_actual);
+            free(resultado);
+            return NULL;
+        }
+
+        int espacio_restante_stick = (stick->base_global + stick->tamanio) - global_actual;
+        int bytes_a_leer = tamanio - bytes_leidos;
+        if (espacio_restante_stick < bytes_a_leer)
+            bytes_a_leer = espacio_restante_stick;
+
+        int offset_local = global_actual - stick->base_global;
+
+        uint32_t offset_local_u32 = (uint32_t)offset_local;
+        uint32_t bytes_a_leer_u32 = (uint32_t)bytes_a_leer;
+
+        void *pedido = malloc(sizeof(uint32_t) * 2);
+        memcpy(pedido, &offset_local_u32, sizeof(uint32_t));
+        memcpy((char *)pedido + sizeof(uint32_t), &bytes_a_leer_u32, sizeof(uint32_t));
+
+        if (enviar_y_eliminar_paquete(stick->fd, OP_MEMORY_READ, pedido, sizeof(uint32_t) * 2) <= 0)
+        {
+            log_error(logger, "Error al pedir lectura al stick %s:%d", stick->ip, stick->puerto);
+            free(resultado);
+            return NULL;
+        }
+
+        t_paquete *respuesta = recibir_paquete_socket(stick->fd);
+        if (respuesta == NULL || respuesta->codigo_operacion != OP_OK || respuesta->buffer->size != bytes_a_leer_u32)
+        {
+            log_error(logger, "Error al leer del stick %s:%d", stick->ip, stick->puerto);
+            eliminar_paquete(respuesta);
+            free(resultado);
+            return NULL;
+        }
+
+        memcpy(resultado + bytes_leidos, respuesta->buffer->stream, bytes_a_leer);
+        eliminar_paquete(respuesta);
+
+        bytes_leidos += bytes_a_leer;
+    }
+
+    return resultado;
+}
+
+int escribir_memoria_stick(t_list *tabla_de_sticks, int direccion_global, int tamanio, void *datos)
+{
+    int bytes_escritos = 0;
+
+    while (bytes_escritos < tamanio)
+    {
+        int global_actual = direccion_global + bytes_escritos;
+
+        t_stick *stick = buscar_stick_por_rango(tabla_de_sticks, global_actual);
+        if (stick == NULL)
+        {
+            log_error(logger, "Dirección física %d fuera de rango de los sticks", global_actual);
+            return -1;
+        }
+
+        int espacio_restante_stick = (stick->base_global + stick->tamanio) - global_actual;
+        int bytes_a_escribir = tamanio - bytes_escritos;
+        if (espacio_restante_stick < bytes_a_escribir)
+            bytes_a_escribir = espacio_restante_stick;
+
+        int offset_local = global_actual - stick->base_global;
+
+        uint32_t offset_local_u32 = (uint32_t)offset_local;
+        uint32_t bytes_a_escribir_u32 = (uint32_t)bytes_a_escribir;
+        uint32_t size = sizeof(uint32_t) * 2 + bytes_a_escribir_u32;
+
+        void *pedido = malloc(size);
+        memcpy(pedido, &offset_local_u32, sizeof(uint32_t));
+        memcpy((char *)pedido + sizeof(uint32_t), &bytes_a_escribir_u32, sizeof(uint32_t));
+        memcpy((char *)pedido + sizeof(uint32_t) * 2, (char *)datos + bytes_escritos, bytes_a_escribir);
+
+        if (enviar_y_eliminar_paquete(stick->fd, OP_MEMORY_WRITE, pedido, size) <= 0)
+        {
+            log_error(logger, "Error al pedir escritura al stick %s:%d", stick->ip, stick->puerto);
+            return -1;
+        }
+
+        t_paquete *respuesta = recibir_paquete_socket(stick->fd);
+        if (respuesta == NULL || respuesta->codigo_operacion != OP_OK)
+        {
+            log_error(logger, "Error al escribir en el stick %s:%d", stick->ip, stick->puerto);
+            eliminar_paquete(respuesta);
+            return -1;
+        }
+        eliminar_paquete(respuesta);
+
+        bytes_escritos += bytes_a_escribir;
+    }
+
+    return 0;
+}

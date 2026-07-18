@@ -60,6 +60,22 @@ void eliminar_segmento_por_ids(t_list *lista, int pid, int id_segmento)
     pthread_mutex_unlock(&mutex_tabla_segmentos);
 }
 
+t_segmento *buscar_segmento_por_ids(t_list *lista, int pid, int id_segmento)
+{
+    pthread_mutex_lock(&mutex_tabla_segmentos);
+
+    // Reusamos el mismo closure que eliminar_segmento_por_ids, pero con
+    // list_find (de solo lectura) en vez de list_remove_and_destroy_by_condition.
+    pid_a_borrar = pid;
+    id_segmento_a_borrar = id_segmento;
+
+    t_segmento *segmento = list_find(lista, _es_el_segmento_a_borrar);
+
+    pthread_mutex_unlock(&mutex_tabla_segmentos);
+
+    return segmento;
+}
+
 /**
  * @brief Closure auxiliar para ordenar los segmentos de menor a mayor base.
  */

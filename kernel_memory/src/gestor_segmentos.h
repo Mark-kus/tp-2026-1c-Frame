@@ -90,4 +90,16 @@ int buscar_base_libre(t_list *lista, int tamanio_requerido, int tamanio_memoria,
  */
 void obtener_segmentos_por_pid(t_list *tabla_segmentos, int pid, t_list *lista_destino);
 
+/**
+ * @brief Busca (sin eliminar) el segmento de un PID con un ID de segmento
+ * determinado (thread-safe). Se usa para traducir una dirección lógica
+ * [id_segmento | desplazamiento] a la base física del segmento.
+ *
+ * @param lista Puntero a la tabla de segmentos.
+ * @param pid ID del proceso dueño del segmento.
+ * @param id_segmento ID del segmento buscado.
+ * @return t_segmento* Puntero al segmento encontrado, o NULL si no existe.
+ */
+t_segmento *buscar_segmento_por_ids(t_list *lista, int pid, int id_segmento);
+
 #endif

@@ -114,20 +114,33 @@ void enviar_proceso_a_ejecutar(int fd_conexion_cpu, t_PCB *pcb)
     mover_a_estado(pcb, EJECUTANDO);
 }
 
-void enviar_interupcion_a_proceso(int fd_conexion_cpu, t_PCB *pcb)
+void enviar_interupcion_a_proceso(t_cpu_context *cpu, t_PCB *pcb)
 {
-    t_paquete *respuesta = enviar_pid_y_recibir_respuesta(fd_conexion_cpu, pcb, CHECK_INTERRUPT);
+    pthread_mutex_lock(&cpu->mutex);
+    int fd_interrupciones = cpu->fd_interrupciones;
+    pthread_mutex_unlock(&cpu->mutex);
 
-    if (!validar_respuesta_cpu(respuesta, pcb, CHECK_INTERRUPT))
+    if (fd_interrupciones == -1)
     {
-        eliminar_paquete(respuesta);
+        log_error(logger, "## (%d) No se pudo interrumpir: la CPU no tiene canal de interrupciones asociado", pcb->PID);
         return;
     }
 
-    // A diferencia de enviar_proceso_a_ejecutar, aca el pcb sigue en EJECUTANDO hasta
-    // este punto, asi que cambiar_estado() lo encuentra y lo remueve correctamente.
-    cambiar_estado(pcb, LISTO);
-    eliminar_paquete(respuesta);
+    uint32_t size = sizeof(uint32_t);
+    void *stream = malloc(size);
+    if (stream == NULL)
+        return;
+    memcpy(stream, &pcb->PID, sizeof(uint32_t));
+
+    if (enviar_y_eliminar_paquete(fd_interrupciones, OP_INTERRUPCION, stream, size) == -1)
+    {
+        log_error(logger, "## (%d) Error al enviar interrupción a la CPU", pcb->PID);
+    }
+
+    // No se cambia el estado ni se libera la CPU acá: la CPU sigue con su
+    // instrucción actual, y recién cuando reporte CHECK_INTERRUPT por su
+    // cuenta en el canal de despacho, loop_escuchar_cpu hace ambas cosas de
+    // forma asíncrona.
 }
 
 t_PCB *proceso_de_menor_prioridad(t_PCB *pcb_entrante)
@@ -174,9 +187,25 @@ void desalojar_proceso(t_PCB *pcb_entrante)
 
 void interrumpir_proceso_en_cpu(t_PCB *victima)
 {
-    (void)victima;
-    // TODO: buscar el t_cpu_context que tiene a `victima` ejecutando, enviarle
-    // CHECK_INTERRUPT y, al confirmar, liberar esa CPU. Ver detalle en el header.
+    if (listado_cpus == NULL)
+        return;
+
+    for (int i = 0; i < list_size(listado_cpus); i++)
+    {
+        t_cpu_context *cpu = list_get(listado_cpus, i);
+
+        pthread_mutex_lock(&cpu->mutex);
+        bool es_la_cpu = (cpu->pcb != NULL && cpu->pcb->PID == victima->PID);
+        pthread_mutex_unlock(&cpu->mutex);
+
+        if (es_la_cpu)
+        {
+            enviar_interupcion_a_proceso(cpu, victima);
+            return;
+        }
+    }
+
+    log_warning(logger, "## (%d) No se encontró la CPU que lo está ejecutando para desalojarlo", victima->PID);
 }
 
 static void *hilo_desalojo_cmn(void *arg)
@@ -315,6 +344,7 @@ void agregar_cpu(int fd, char *id_cpu)
 
     cpu->fd = fd;
     cpu->id = id_cpu;
+    cpu->fd_interrupciones = -1; // se asocia cuando llegue OP_IDENTIFICAR_CPU en atender_interrupciones
     cpu->libre = true;
     cpu->pcb = NULL;
     pthread_mutex_init(&cpu->mutex, NULL);
@@ -330,6 +360,21 @@ void agregar_cpu(int fd, char *id_cpu)
         return;
     }
     pthread_detach(hilo_escucha);
+}
+
+t_cpu_context *buscar_cpu_por_id(const char *id_cpu)
+{
+    if (listado_cpus == NULL)
+        return NULL;
+
+    for (int i = 0; i < list_size(listado_cpus); i++)
+    {
+        t_cpu_context *cpu = list_get(listado_cpus, i);
+        if (cpu->id != NULL && strcmp(cpu->id, id_cpu) == 0)
+            return cpu;
+    }
+
+    return NULL;
 }
 
 t_cpu_context *buscar_cpu_libre()
@@ -368,10 +413,92 @@ void liberar_cpu(t_cpu_context *cpu)
     pthread_mutex_unlock(&cpu->mutex);
 }
 
+// Pausa/reanuda el despacho de loop_planificador durante la compactación de
+// memoria (ver desalojar_todas_las_cpus).
+static bool planificador_pausado = false;
+static pthread_mutex_t mutex_planificador_pausado = PTHREAD_MUTEX_INITIALIZER;
+
+void pausar_planificador(void)
+{
+    pthread_mutex_lock(&mutex_planificador_pausado);
+    planificador_pausado = true;
+    pthread_mutex_unlock(&mutex_planificador_pausado);
+}
+
+void reanudar_planificador(void)
+{
+    pthread_mutex_lock(&mutex_planificador_pausado);
+    planificador_pausado = false;
+    pthread_mutex_unlock(&mutex_planificador_pausado);
+}
+
+static bool planificador_esta_pausado(void)
+{
+    pthread_mutex_lock(&mutex_planificador_pausado);
+    bool pausado = planificador_pausado;
+    pthread_mutex_unlock(&mutex_planificador_pausado);
+    return pausado;
+}
+
+void desalojar_todas_las_cpus(void)
+{
+    if (listado_cpus == NULL)
+        return;
+
+    t_list *cpus_desalojadas = list_create();
+
+    for (int i = 0; i < list_size(listado_cpus); i++)
+    {
+        t_cpu_context *cpu = list_get(listado_cpus, i);
+
+        pthread_mutex_lock(&cpu->mutex);
+        t_PCB *pcb = cpu->pcb;
+        bool ocupada = !cpu->libre && pcb != NULL;
+        pthread_mutex_unlock(&cpu->mutex);
+
+        if (!ocupada)
+            continue;
+
+        // Excepcional: al principio de LISTO, no al final (ver enunciado).
+        cambiar_estado_al_frente(pcb, LISTO);
+        log_info(logger, "## (%d) - Desalojado por compactación", pcb->PID);
+
+        enviar_interupcion_a_proceso(cpu, pcb);
+        list_add(cpus_desalojadas, cpu);
+    }
+
+    // Esperar (sondeando) a que cada CPU desalojada confirme el desalojo:
+    // loop_escuchar_cpu marca cpu->libre = true cuando la CPU reporta
+    // CHECK_INTERRUPT de forma asíncrona.
+    for (int i = 0; i < list_size(cpus_desalojadas); i++)
+    {
+        t_cpu_context *cpu = list_get(cpus_desalojadas, i);
+
+        bool libre = false;
+        for (int intento = 0; intento < 200 && !libre; intento++)
+        {
+            pthread_mutex_lock(&cpu->mutex);
+            libre = cpu->libre;
+            pthread_mutex_unlock(&cpu->mutex);
+
+            if (!libre)
+                usleep(50000); // 50ms, hasta ~10s en total
+        }
+
+        if (!libre)
+            log_error(logger, "Timeout esperando que la CPU (fd=%d) confirme el desalojo por compactación", cpu->fd);
+    }
+
+    list_destroy(cpus_desalojadas);
+}
+
 void *loop_planificador(void *arg)
 {
     while (1)
     {
+        if (planificador_esta_pausado())
+            continue;
+
         t_cpu_context *cpu = buscar_cpu_libre();
 
         if (cpu == NULL)
@@ -402,7 +529,7 @@ void *loop_planificador(void *arg)
             t_interruption *interruption = malloc(sizeof(t_interruption));
 
             interruption->quantum = planificador->configuracion_algoritmo.rr.quantum;
-            interruption->fd_conexion_cpu = cpu->fd;
+            interruption->cpu = cpu;
             interruption->proceso_ejecutando = pcb;
 
             pthread_t hilo_espera_quantum;
@@ -456,7 +583,7 @@ void *esperar_quantum(void *arg)
     if (interruption_config->proceso_ejecutando && interruption_config->proceso_ejecutando->estado == EJECUTANDO)
     {
         enviar_interupcion_a_proceso(
-            interruption_config->fd_conexion_cpu,
+            interruption_config->cpu,
             interruption_config->proceso_ejecutando);
     }
 
@@ -464,10 +591,10 @@ void *esperar_quantum(void *arg)
     return NULL;
 }
 
-void ejecutar_rr(int fd_conexion_cpu)
+void ejecutar_rr(t_cpu_context *cpu)
 {
     // Tomo el proceso del estado LISTO y lo envío a la CPU para que se ejecute
-    t_PCB *pcb_enviado = monitor_enviar_a_cpu(fd_conexion_cpu);
+    t_PCB *pcb_enviado = monitor_enviar_a_cpu(cpu->fd);
 
     // Si el proceso fue enviado a la cpu ejecuto un hilo que espera el quantum para enviar una interrupción al proceso si este no terminó de ejecutarse
     if(pcb_enviado != NULL) {
@@ -475,7 +602,7 @@ void ejecutar_rr(int fd_conexion_cpu)
         t_interruption *interruption = malloc(sizeof(t_interruption));
 
         interruption->quantum = planificador->configuracion_algoritmo.rr.quantum;
-        interruption->fd_conexion_cpu = fd_conexion_cpu;
+        interruption->cpu = cpu;
         interruption->proceso_ejecutando = pcb_enviado;
 
         pthread_t hilo_espera_quantum;
@@ -558,9 +685,9 @@ bool comparar_prioridad(void* a, void* b)
     return pcb_a->prioridad_heredada <= pcb_b->prioridad_heredada;
 }
 
-void ejecutar_cmn(int fd_conexion_cpu)
+void ejecutar_cmn(t_cpu_context *cpu)
 {
-    t_PCB *pcb_enviado = monitor_enviar_a_cpu(fd_conexion_cpu);
+    t_PCB *pcb_enviado = monitor_enviar_a_cpu(cpu->fd);
 
     if(pcb_enviado != NULL && planificador
         ->configuracion_algoritmo.cmn.algoritmos_por_nivel[ pcb_enviado->prioridad_heredada ] == RR
@@ -568,7 +695,7 @@ void ejecutar_cmn(int fd_conexion_cpu)
         t_interruption *interruption = malloc(sizeof(t_interruption));
 
         interruption->quantum = planificador->configuracion_algoritmo.cmn.quantums_por_nivel[ pcb_enviado->prioridad_heredada ];
-        interruption->fd_conexion_cpu = fd_conexion_cpu;
+        interruption->cpu = cpu;
         interruption->proceso_ejecutando = pcb_enviado;
 
         pthread_t hilo_espera_quantum;
