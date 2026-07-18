@@ -1,5 +1,7 @@
 #include "main.h"
 #include "gestor_contexto.h"
+#include "gestor_swap.h"
+#include "gestor_swap_segmentos.h"
 
 // Definir logger como variable global
 t_log *logger;
@@ -68,6 +70,7 @@ int main(int argc, char *argv[])
     tabla_de_segmentos = inicializar_tabla_segmentos();
     inicializar_tabla_segmentos();
     gestor_swap_init();
+    gestor_swap_segmentos_init();
 
     char *puerto_escucha = config_get_required(config, "PORT_KERNEL_MEMORY");
     int fd_escucha = iniciar_servidor(puerto_escucha);
