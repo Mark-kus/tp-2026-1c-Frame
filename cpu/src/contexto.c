@@ -4,7 +4,7 @@
 // Pide a kernel_memory el contexto del proceso con el PID dado.
 // Protocolo:
 //   envía  [uint32_t PID] con OP_SOLICITAR_CONTEXTO
-//   recibe [t_registros][uint32_t cantidad_segmentos][t_entrada_segmento × cantidad] con OP_OK
+//   recibe [t_registros][uint32_t cantidad_segmentos][t_segmento × cantidad] con OP_OK
 // Inicialización lazy: si es la primera vez que se pide ese PID,
 // kernel_memory responde con registros en cero y tabla de segmentos vacía.
 // Retorna 0 en éxito, -1 en error.
@@ -54,7 +54,7 @@ int solicitar_contexto(int fd_memory, uint32_t pid, t_PCB *pcb)
     memcpy(&cantidad, cursor, sizeof(uint32_t));
     cursor += sizeof(uint32_t);
 
-    uint32_t size_esperado = size_minimo + cantidad * sizeof(t_entrada_segmento);
+    uint32_t size_esperado = size_minimo + cantidad * sizeof(t_segmento);
     if (respuesta->buffer->size < size_esperado)
     {
         log_error(logger, "## PID: %u - Payload de contexto trunco (esperaba %u, llegó %u)",
@@ -71,14 +71,14 @@ int solicitar_contexto(int fd_memory, uint32_t pid, t_PCB *pcb)
 
     if (cantidad > 0)
     {
-        pcb->tabla_segmentos.entradas = malloc(cantidad * sizeof(t_entrada_segmento));
+        pcb->tabla_segmentos.entradas = malloc(cantidad * sizeof(t_segmento));
         if (pcb->tabla_segmentos.entradas == NULL)
         {
             log_error(logger, "## PID: %u - Error al alocar tabla de segmentos", pid);
             eliminar_paquete(respuesta);
             return -1;
         }
-        memcpy(pcb->tabla_segmentos.entradas, cursor, cantidad * sizeof(t_entrada_segmento));
+        memcpy(pcb->tabla_segmentos.entradas, cursor, cantidad * sizeof(t_segmento));
     }
 
     eliminar_paquete(respuesta);

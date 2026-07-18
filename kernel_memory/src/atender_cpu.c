@@ -102,10 +102,11 @@ void *atender_cpu(void *fd_conexion_ptr)
 
             t_registros registros = gestor_contexto_obtener(pid);
             t_tabla_segmentos segmentos_del_pid = {};
-            obtener_segmentos_por_pid(tabla_segmentos, pid, &segmentos_del_pid);
+            obtener_segmentos_por_pid(tabla_de_segmentos, pid, segmentos_del_pid.entradas);
+            segmentos_del_pid.cantidad = list_size(segmentos_del_pid.entradas);
 
-            // Payload: [t_registros][uint32_t cantidad_segmentos][t_entrada_segmento × cantidad]
-            uint32_t bytes_segmentos = segmentos_del_pid.cantidad * sizeof(t_entrada_segmento);
+            // Payload: [t_registros][uint32_t cantidad_segmentos][t_segmento × cantidad]
+            uint32_t bytes_segmentos = segmentos_del_pid.cantidad * sizeof(t_segmento);
             uint32_t tam_paquete = sizeof(t_registros) + sizeof(uint32_t) + bytes_segmentos;
 
             void *stream_resp = malloc(tam_paquete);
@@ -178,10 +179,10 @@ void *atender_cpu(void *fd_conexion_ptr)
         {
             // Respuesta: [uint32_t TAM_MAX][uint32_t cantidad_sticks][uint32_t sizes[]]
             uint32_t cantidad_sticks = 0;
-            uint32_t sizes = 0;
+            uint32_t *sizes = NULL;
 
             obtener_sticks_y_tamanios(tabla_de_sticks, &cantidad_sticks, &sizes);
-            if (sizes == NULL && cantidad_sticks > 0)
+            if (sizes == 0 && cantidad_sticks > 0)
             {
                 log_error(logger, "Error al obtener tamanios de sticks");
                 eliminar_paquete(paquete);
@@ -208,6 +209,7 @@ void *atender_cpu(void *fd_conexion_ptr)
             cursor += sizeof(uint32_t);
             if (bytes_sticks > 0)
                 memcpy(cursor, sizes, bytes_sticks);
+            free(sizes);
 
             if (enviar_y_eliminar_paquete(fd_conexion, OP_OK, stream, tam_paquete) <= 0)
             {

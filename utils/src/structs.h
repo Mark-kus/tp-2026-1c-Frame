@@ -53,17 +53,19 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t base_global; // Dirección física global donde arranca el segmento
-    uint32_t tamano;      // Tamaño real del segmento (<= TAM_MAX_SEGMENTO)
-} t_entrada_segmento;
+    int pid;
+    int id_segmento;
+    int base;
+    int tamanio;
+} t_segmento;
 
 /**
  * Tabla de segmentos de un proceso
  */
 typedef struct
 {
-    t_entrada_segmento *entradas; // Array de entradas
-    uint32_t cantidad;            // Cantidad de segmentos
+    t_list *entradas;  // Array de entradas
+    uint32_t cantidad; // Cantidad de segmentos
 } t_tabla_segmentos;
 
 /**
@@ -93,6 +95,7 @@ typedef struct
     char *nombre;                 // Nombre identificador del mutex
     int estado;                   // Estado del mutex (1 = libre, 0 = ocupado)
     t_queue *procesos_bloqueados; // Cola de procesos bloqueados esperando el mutex
+    void *duenio_actual;          // t_PCB* del proceso que lo tiene tomado (NULL si libre). Se usa para la herencia de prioridades.
 } t_mutex;
 
 /**
@@ -133,11 +136,11 @@ typedef enum
     OP_CREAR_SEGMENTO,
     OP_ELIMINAR_SEGMENTO,
     // SWAP
-    OP_SWAP_INFO,                 // swap informa a KM tamaño total y tamaño de bloque
-    OP_SWAP_LEER_BLOQUE,          // KM a swap pide leer un bloque
-    OP_SWAP_ESCRIBIR_BLOQUE,      // KM a swap pide escribir un bloque
-    OP_SWAP_RESPUESTA_LECTURA,    // swap a KM contenido leído (o status -1 si error)
-    OP_SWAP_RESPUESTA_ESCRITURA,  // swap a KM status de la escritura
+    OP_SWAP_INFO,                // swap informa a KM tamaño total y tamaño de bloque
+    OP_SWAP_LEER_BLOQUE,         // KM a swap pide leer un bloque
+    OP_SWAP_ESCRIBIR_BLOQUE,     // KM a swap pide escribir un bloque
+    OP_SWAP_RESPUESTA_LECTURA,   // swap a KM contenido leído (o status -1 si error)
+    OP_SWAP_RESPUESTA_ESCRITURA, // swap a KM status de la escritura
 
     // IO
     OP_STDIN_REQUEST,
