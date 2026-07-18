@@ -67,6 +67,16 @@ static void registrar_transicion(t_PCB *pcb, t_estado_proceso estado_anterior, t
     log_info(logger, "## (%d) Pasa del estado %s al estado %s", pcb->PID, estado_to_string(estado_anterior), estado_to_string(nuevo_estado));
 }
 
+void bloquear_listado_procesos(void)
+{
+    pthread_mutex_lock(&mutex_listado_procesos);
+}
+
+void desbloquear_listado_procesos(void)
+{
+    pthread_mutex_unlock(&mutex_listado_procesos);
+}
+
 void log_mutex_tomado(uint32_t pid, const char *nombre_mutex)
 {
     log_info(logger, "## (%d) Toma el Mutex %s", pid, nombre_mutex);
@@ -93,6 +103,25 @@ int agregar_proceso_a_estado(t_estado_proceso estado, t_PCB *pcb)
     pthread_mutex_unlock(&mutex_listado_procesos);
 
     // Cada vez que un proceso entra a LISTO puede ser candidato a desalojar
+    if (estado == LISTO)
+        lanzar_chequeo_desalojo_cmn(pcb);
+
+    return 0;
+}
+
+int agregar_proceso_a_estado_al_frente(t_estado_proceso estado, t_PCB *pcb)
+{
+    if (pcb == NULL)
+        return -1;
+
+    t_list *lista = obtener_lista_por_estado(estado);
+    if (lista == NULL)
+        return -1;
+
+    pthread_mutex_lock(&mutex_listado_procesos);
+    list_add_in_index(lista, 0, pcb);
+    pthread_mutex_unlock(&mutex_listado_procesos);
+
     if (estado == LISTO)
         lanzar_chequeo_desalojo_cmn(pcb);
 

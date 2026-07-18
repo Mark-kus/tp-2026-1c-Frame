@@ -41,6 +41,28 @@ FUNCIONES
 ========================= */
 
 /**
+ * Descripción: Toma / libera a mano el mutex que protege las listas de estado, para
+ * poder recorrer una lista completa de forma consistente (p. ej. armar un snapshot).
+ * Es el nivel 5 del orden de locks: NO llamar a Kernel Memory ni tomar
+ * mutex_listado_cpus mientras se lo tiene.
+ *
+ * @return void
+ */
+void bloquear_listado_procesos(void);
+void desbloquear_listado_procesos(void);
+
+/**
+ * Descripción: Inserta un proceso al FRENTE de la cola de un estado, en vez de al final.
+ * Lo usan los desalojos involuntarios (compactación, caída de una CPU): el proceso no
+ * consumió su turno, así que vuelve a la cabeza y no al fondo de la cola.
+ *
+ * @param estado Cola de estado destino.
+ * @param pcb Proceso a agregar.
+ * @return 0 si la operación fue exitosa, -1 en caso de error.
+ */
+int agregar_proceso_a_estado_al_frente(t_estado_proceso estado, t_PCB *pcb);
+
+/**
  * Descripción: Registra en el log la toma de un mutex por parte de un proceso.
  *
  * @param pid PID del proceso que toma el mutex.

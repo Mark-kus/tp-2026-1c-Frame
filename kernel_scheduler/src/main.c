@@ -1,5 +1,42 @@
 #include "main.h"
 
+// Lee el OP_IDENTIFICAR_CPU que la CPU manda apenas termina el handshake, por
+// cualquiera de sus dos sockets. Devuelve el id (hay que liberarlo) o NULL.
+static char *recibir_id_cpu(int cliente_fd)
+{
+    t_paquete *paquete = recibir_paquete_socket(cliente_fd);
+    if (paquete == NULL)
+        return NULL;
+
+    if (paquete->codigo_operacion != OP_IDENTIFICAR_CPU ||
+        paquete->buffer->size < sizeof(uint32_t))
+    {
+        log_error(logger, "Se esperaba OP_IDENTIFICAR_CPU y llegó el opcode %d", paquete->codigo_operacion);
+        eliminar_paquete(paquete);
+        return NULL;
+    }
+
+    uint32_t largo;
+    memcpy(&largo, paquete->buffer->stream, sizeof(uint32_t));
+
+    if (paquete->buffer->size < sizeof(uint32_t) + largo)
+    {
+        log_error(logger, "OP_IDENTIFICAR_CPU truncado");
+        eliminar_paquete(paquete);
+        return NULL;
+    }
+
+    char *id = malloc(largo + 1);
+    if (id != NULL)
+    {
+        memcpy(id, (char *)paquete->buffer->stream + sizeof(uint32_t), largo);
+        id[largo] = '\0';
+    }
+
+    eliminar_paquete(paquete);
+    return id;
+}
+
 static void *atender_interrupciones(void *server_fd_ptr)
 {
     int server_fd = *((int *)server_fd_ptr);
@@ -24,7 +61,18 @@ static void *atender_interrupciones(void *server_fd_ptr)
             close(cliente_fd);
             continue;
         }
-        log_info(logger, "CPU (interrupciones) conectada");
+
+        // Antes este fd se descartaba: se aceptaba la conexión y se volvía al accept,
+        // así que no había forma de mandarle una interrupción a la CPU.
+        char *id_cpu = recibir_id_cpu(cliente_fd);
+        if (id_cpu == NULL)
+        {
+            close(cliente_fd);
+            continue;
+        }
+
+        registrar_cpu_interrupt(cliente_fd, id_cpu);
+        free(id_cpu);
     }
 
     return NULL;
@@ -54,7 +102,7 @@ int main(int argc, char *argv[])
 
     char *log_level = config_get_required(config, "LOG_LEVEL");
 
-    logger = log_create("scheduler.log", "SCHEDULER", true, log_level_from_string(log_level));
+    logger = log_create("kernel_scheduler.log", "SCHEDULER", true, log_level_from_string(log_level));
     if (logger == NULL)
     {
         config_destroy(config);
@@ -189,7 +237,15 @@ int main(int argc, char *argv[])
 
         if (rol_cliente == ROLE_CPU)
         {
-            agregar_cpu(cliente_fd);
+            char *id_cpu = recibir_id_cpu(cliente_fd);
+            if (id_cpu == NULL)
+            {
+                close(cliente_fd);
+                continue;
+            }
+
+            registrar_cpu_dispatch(cliente_fd, id_cpu);
+            free(id_cpu);
             continue;
         }
 

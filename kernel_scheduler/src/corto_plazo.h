@@ -35,10 +35,29 @@ typedef struct {
     int quantum;
 } config_cola_RR;
 
+// Motivo por el que se le mandó una interrupción a una CPU. Se guarda en el
+// t_cpu_context para saber, cuando la CPU devuelve el proceso, a qué cola va.
+typedef enum {
+    INT_NINGUNA,
+    INT_QUANTUM,
+    INT_PRIORIDAD,
+    INT_COMPACTACION,
+} t_motivo_interrupcion;
+
+// Estado de una CPU física. Reemplaza al viejo `bool libre` porque hay un tercer
+// estado que importa: la CPU que está esperando la respuesta de una syscall no
+// está ejecutando instrucciones, pero tampoco está disponible.
+typedef enum {
+    CPU_LIBRE,
+    CPU_EJECUTANDO,
+    CPU_EN_SYSCALL,
+} t_estado_cpu;
+
 typedef struct {
     int quantum;
-    int fd_conexion_cpu;
-    t_PCB* proceso_ejecutando;
+    struct t_cpu_context_s* cpu;
+    uint32_t pid;   // se valida al vencer el quantum: si la CPU ya está con otro
+                    // proceso, el timer se descarta solo
 } t_interruption;
 
 typedef struct {
@@ -61,13 +80,23 @@ typedef struct {
 } t_planificador;
 
 // Estructura para contextos de cada CPU ------------------------------------------------------
-typedef struct {
-    int fd;
-    bool libre;
+// Una CPU son DOS sockets: el de despacho y el de interrupciones. Se aparean por
+// el id que manda la CPU (OP_IDENTIFICAR_CPU) en cada uno de los dos.
+typedef struct t_cpu_context_s {
+    char* id_cpu;
+    int fd_dispatch;
+    int fd_interrupt;
+
+    t_estado_cpu estado;
 
     pthread_mutex_t mutex;
 
     t_PCB* pcb;
+
+    // Se marca al mandar la interrupción y lo consume el hilo de escucha cuando
+    // la CPU devuelve el proceso.
+    bool desalojo_pendiente;
+    t_motivo_interrupcion motivo_interrupcion;
 
 } t_cpu_context;
 
@@ -140,50 +169,16 @@ void desalojar_proceso(t_PCB *pcb_entrante);
 void lanzar_chequeo_desalojo_cmn(t_PCB *pcb_entrante);
 
 /**
- * Descripción: Envía una interrupción a la CPU que está ejecutando
- * el proceso indicado para detener su ejecución.
- * TODO: Implementar el envio de la interrupcion CHECK_INTERRUPT a la CPU fisica que
- * esta ejecutando a `victima`, para que dicha CPU deje de correr sus instrucciones.
- * Pasos que debe hacer esta funcion:
- *   1. Buscar en listado_cpus el t_cpu_context cuyo cpu->pcb->PID == victima->PID.
- *   2. Si no se encuentra (la CPU ya libero/termino el proceso por otra via), retornar.
- *   3. Enviar el paquete CHECK_INTERRUPT a esa CPU y esperar su confirmacion (sin
- *      volver a llamar cambiar_estado sobre `victima`, porque desalojar_proceso() ya
- *      la movio a LISTO).
- *   4. Al recibir la confirmacion, liberar la CPU (liberar_cpu()) para que vuelva a
- *      quedar disponible para el proximo despacho.
+ * Descripción: Busca la CPU física que está ejecutando a `victima` y le manda la
+ * interrupción por su socket de interrupciones, marcándole el motivo. No cambia el
+ * estado del proceso: eso lo hace el hilo de escucha de esa CPU cuando la CPU
+ * efectivamente devuelve el proceso, para no marcarlo READY mientras sigue corriendo.
  *
  * @param victima Proceso que debe ser interrumpido.
+ * @param motivo Por qué se lo desaloja (define a qué cola vuelve).
  * @return void
  */
-void interrumpir_proceso_en_cpu(t_PCB *victima);
-
-/**
- * Descripción: Ejecuta el algoritmo FIFO enviando el próximo
- * proceso listo a una CPU.
- *
- * @param fd_conexion_cpu Socket conectado a la CPU.
- * @return void
- */
-void ejecutar_fifo(int fd_conexion_cpu);
-
-/**
- * Descripción: Ejecuta el algoritmo Round Robin enviando un proceso
- * a CPU y programando la interrupción al vencer el quantum a travez de un hilo.
- *
- * @param fd_conexion_cpu Socket conectado a la CPU.
- * @return void
- */
-void ejecutar_rr(int fd_conexion_cpu);
-
-/**
- * Descripción: Ejecuta el algoritmo CMN enviando el próximo proceso
- * listo a CPU y aplicando la política definida para su nivel.
- *
- * @param fd_conexion_cpu Socket conectado a la CPU.
- * @return void
- */
-void ejecutar_cmn(int fd_conexion_cpu);
+void interrumpir_proceso_en_cpu(t_PCB *victima, t_motivo_interrupcion motivo);
 
 /**
  * Descripción: Convierte una representación textual de un algoritmo
@@ -214,24 +209,28 @@ bool comparar_prioridad(void* a, void* b);
 t_PCB *proceso_de_menor_prioridad(t_PCB *pcb_entrante);
 
 /**
- * Descripción: Envía un proceso a una CPU para comenzar su ejecución
- * y actualiza su estado a EJECUTANDO cuando la CPU lo confirma.
+ * Descripción: Manda EXECUTE_PROCESS a la CPU y vuelve sin esperar respuesta.
+ * NO lee del socket: de ese socket lee el hilo loop_escuchar_cpu, y si dos hilos
+ * leen el mismo fd uno le roba el paquete al otro. El CPU_RUNING que contesta la
+ * CPU lo procesa ese hilo como simple confirmación.
  *
- * @param fd_conexion_cpu Socket conectado a la CPU.
+ * @param fd_dispatch Socket de despacho de la CPU.
  * @param pcb Proceso a ejecutar.
  * @return void
  */
-void enviar_proceso_a_ejecutar(int fd_conexion_cpu, t_PCB *pcb);
+void enviar_proceso_a_ejecutar(int fd_dispatch, t_PCB *pcb);
 
 /**
- * Descripción: Envía una interrupción a la CPU para desalojar el
- * proceso indicado y devolverlo al estado LISTO.
+ * Descripción: Manda OP_INTERRUPCION por el socket de interrupciones de la CPU.
+ * Es fire-and-forget: ese canal no tiene respuesta, la CPU reacciona devolviendo
+ * el proceso por el socket de despacho.
  *
- * @param fd_conexion_cpu Socket conectado a la CPU.
- * @param pcb Proceso a interrumpir.
+ * @param fd_interrupt Socket de interrupciones de la CPU.
+ * @param pid Proceso al que apunta la interrupción.
+ * @param motivo Motivo del desalojo.
  * @return void
  */
-void enviar_interupcion_a_proceso(int fd_conexion_cpu, t_PCB *pcb);
+void enviar_interupcion_a_proceso(int fd_interrupt, uint32_t pid, t_motivo_interrupcion motivo);
 
 /**
  * Descripción: Espera el tiempo correspondiente al quantum y,
@@ -286,13 +285,33 @@ void* loop_planificador(void* arg);
 void iniciar_cpus();
 
 /**
- * Descripción: Registra una CPU recién conectada (el handshake de rol ya
- * fue validado por el caller): crea su t_cpu_context, la agrega a
- * listado_cpus y arranca su hilo de escucha (loop_escuchar_cpu).
+ * Descripción: Registra el socket de DESPACHO de una CPU. Si ya estaba registrado
+ * el socket de interrupciones con el mismo id, la CPU queda operativa; si no,
+ * queda esperando a su otra mitad.
  *
- * @param fd Socket ya conectado y con el handshake de rol resuelto.
+ * @param fd Socket de despacho con el handshake de rol ya resuelto.
+ * @param id_cpu Identificador que mandó la CPU.
  * @return void
  */
-void agregar_cpu(int fd);
+void registrar_cpu_dispatch(int fd, const char *id_cpu);
+
+/**
+ * Descripción: Registra el socket de INTERRUPCIONES de una CPU (ver
+ * registrar_cpu_dispatch).
+ *
+ * @param fd Socket de interrupciones con el handshake de rol ya resuelto.
+ * @param id_cpu Identificador que mandó la CPU.
+ * @return void
+ */
+void registrar_cpu_interrupt(int fd, const char *id_cpu);
+
+/**
+ * Descripción: Saca una CPU del listado (se cayó su socket) y devuelve el proceso
+ * que estaba ejecutando al frente de LISTO para que no se pierda.
+ *
+ * @param cpu CPU a desregistrar.
+ * @return void
+ */
+void desregistrar_cpu(t_cpu_context *cpu);
 
 #endif

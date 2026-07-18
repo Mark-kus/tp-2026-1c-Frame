@@ -168,6 +168,16 @@ int main(int argc, char *argv[])
         abort();
     }
 
+    // El Scheduler ve dos conexiones separadas (despacho e interrupciones) y no tiene
+    // forma de saber que son de la misma CPU: se manda el identificador por ambas
+    // para que las pueda aparear.
+    if (identificarse_ante_scheduler(fd_scheduler, id_cpu) == -1 ||
+        identificarse_ante_scheduler(fd_scheduler_int, id_cpu) == -1)
+    {
+        log_error(logger, "## Error identificándose ante el Scheduler");
+        abort();
+    }
+
     // Pedirle a kernel_memory el layout (TAM_MAX_SEGMENTO + sizes de sticks)
     uint32_t tam_max_segmento = 0;
     uint32_t *sizes_sticks = NULL;
@@ -270,7 +280,15 @@ int main(int argc, char *argv[])
             log_error(logger, "## PID: %u - No se pudo obtener contexto de kernel_memory", pid);
             break;
         }
+
+        // Se descartan interrupciones viejas y se declara cuál es el proceso actual,
+        // para que una interrupción atrasada no le caiga a este proceso.
+        interrupt_drenar();
+        interrupt_set_pid_actual(pid);
+
         t_motivo_retorno motivo = ejecutar_ciclo(&pcb, fd_memory, fds_sticks, cantidad_sticks, fd_scheduler);
+
+        interrupt_clear_pid_actual();
 
         // MOTIVO_ERROR: falla de comunicación, no hay proceso que guardar ni devolver.
         if (motivo == MOTIVO_ERROR)

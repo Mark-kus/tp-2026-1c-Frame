@@ -1,6 +1,7 @@
 #include "syscalls.h"
 #include "mutex.h"
 #include "mediano_plazo.h"
+#include "pausa.h"
 #include <instrucciones.h>
 #include <stdlib.h>
 #include <string.h>
@@ -134,7 +135,23 @@ t_solicitud_syscall *deserializar_syscall(t_buffer *buffer)
 // futuro, las syscalls de memoria, no bloquean: el proceso sigue).
 static void redespachar_mismo_cpu(t_cpu_context *cpu, t_PCB *pcb)
 {
-    enviar_proceso_a_ejecutar(cpu->fd, pcb);
+    // Si hay una compactación en curso no se puede seguir ejecutando: el proceso
+    // vuelve al frente de LISTO y la CPU queda libre.
+    if (esta_pausado())
+    {
+        quitar_proceso_de_estado_por_pid(pcb->estado, pcb->PID);
+        pcb->estado = LISTO;
+        agregar_proceso_a_estado_al_frente(LISTO, pcb);
+        liberar_cpu(cpu);
+        return;
+    }
+
+    pthread_mutex_lock(&cpu->mutex);
+    cpu->estado = CPU_EJECUTANDO;
+    int fd_dispatch = cpu->fd_dispatch;
+    pthread_mutex_unlock(&cpu->mutex);
+
+    enviar_proceso_a_ejecutar(fd_dispatch, pcb);
 }
 
 static void manejar_exit(t_PCB *pcb)
