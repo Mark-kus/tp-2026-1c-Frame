@@ -36,6 +36,35 @@ t_planificador inicializar_planificador(t_config *config)
 // hilo planificador sin ningun lock.
 static pthread_mutex_t mutex_listado_cpus = PTHREAD_MUTEX_INITIALIZER;
 
+// Motivos que manda la CPU en el segundo uint32 de CPU_FINISH / CHECK_INTERRUPT.
+// Tienen que coincidir con t_motivo_retorno de cpu/src/interrupt.h.
+#define MOTIVO_CPU_SIN_INTERRUPCION 0
+#define MOTIVO_CPU_QUANTUM          1
+#define MOTIVO_CPU_SYSCALL          2
+#define MOTIVO_CPU_ERROR            3
+#define MOTIVO_CPU_SEG_FAULT        4
+
+// Traduce el motivo que vino en el paquete al texto del log obligatorio de
+// finalizacion. Si el paquete no trae motivo (CPU vieja), asume fin normal.
+static const char *motivo_retorno_a_string(t_paquete *paquete)
+{
+    if (paquete->buffer->size < sizeof(uint32_t) * 2)
+        return "EXIT";
+
+    uint32_t motivo;
+    memcpy(&motivo, (char *)paquete->buffer->stream + sizeof(uint32_t), sizeof(uint32_t));
+
+    switch (motivo)
+    {
+    case MOTIVO_CPU_SEG_FAULT:
+        return "SEG_FAULT";
+    case MOTIVO_CPU_ERROR:
+        return "ERROR_CPU";
+    default:
+        return "EXIT";
+    }
+}
+
 // Valida que la respuesta exista, tenga el tamaño esperado y que el PID coincida con el
 // del pcb. No valida el opcode: lo usan tanto quienes esperan un opcode fijo como quienes
 // aceptan varios.
@@ -310,9 +339,13 @@ void *loop_escuchar_cpu(void *arg)
             break;
 
         case CPU_FINISH:
-            cambiar_estado(pcb, TERMINADO);
+        {
+            // La CPU manda [PID][motivo]; el motivo distingue un SEG_FAULT de una
+            // caída de comunicación, que antes llegaban indistinguibles.
             liberar_cpu(cpu);
+            finalizar_proceso(pcb, motivo_retorno_a_string(p));
             break;
+        }
 
         case CHECK_INTERRUPT:
             // Un desalojo involuntario (compactación) devuelve el proceso al frente:

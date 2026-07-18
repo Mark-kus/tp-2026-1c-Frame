@@ -92,6 +92,41 @@ void *atender_scheduler(void *fd_conexion_ptr)
             break;
         }
 
+        case OP_FINALIZAR_PROCESO:
+        {
+            if (paquete->buffer->size < sizeof(uint32_t))
+            {
+                log_error(logger, "Paquete OP_FINALIZAR_PROCESO truncado");
+                enviar_error_memoria(fd_conexion);
+                break;
+            }
+
+            uint32_t pid;
+            memcpy(&pid, paquete->buffer->stream, sizeof(uint32_t));
+
+            // Los segmentos se sacan de a uno: eliminar_segmento_por_ids necesita el
+            // sid, asi que primero se listan los del proceso.
+            t_list *segmentos_del_pid = list_create();
+            obtener_segmentos_por_pid(tabla_de_segmentos, pid, segmentos_del_pid);
+
+            uint32_t liberados = 0;
+            for (int i = 0; i < list_size(segmentos_del_pid); i++)
+            {
+                t_segmento *segmento = list_get(segmentos_del_pid, i);
+                liberados += segmento->tamanio;
+                eliminar_segmento_por_ids(tabla_de_segmentos, pid, segmento->id_segmento);
+            }
+            list_destroy(segmentos_del_pid);
+
+            gestor_instrucciones_liberar(pid);
+            gestor_contexto_liberar(pid);
+
+            log_info(logger, "## PID: %u - Proceso finalizado - Bytes liberados: %u", pid, liberados);
+
+            enviar_ok_memoria(fd_conexion);
+            break;
+        }
+
         case OP_CREAR_SEGMENTO:
         {
             uint32_t pid;

@@ -58,6 +58,27 @@ void pasar_nuevo_a_listo(t_PCB *pcb)
     }
 }
 
+void finalizar_proceso(t_PCB *pcb, const char *motivo)
+{
+    if (pcb == NULL)
+        return;
+
+    // Primero se mata el timer: si queda vivo, mas tarde se despierta e intenta
+    // suspender un proceso que ya esta TERMINADO.
+    eliminar_timer_suspension(pcb);
+
+    if (cambiar_estado(pcb, TERMINADO) != 0)
+        log_error(logger, "No se pudo pasar el proceso %d a TERMINATED", pcb->PID);
+
+    log_info(logger, "## (%d) finalizó su ejecución con motivo de %s", pcb->PID, motivo);
+
+    // Fuera de todo lock: km_finalizar_proceso hace un round-trip contra Kernel Memory.
+    km_finalizar_proceso(pcb->PID);
+
+    // Liberó memoria, así que puede haber suspendidos que ahora entren.
+    notificar_planificador();
+}
+
 bool admitir_proceso(t_PCB *pcb)
 {
     if (pcb == NULL)

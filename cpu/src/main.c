@@ -290,9 +290,12 @@ int main(int argc, char *argv[])
 
         interrupt_clear_pid_actual();
 
-        // MOTIVO_ERROR: falla de comunicación, no hay proceso que guardar ni devolver.
+        // MOTIVO_ERROR: falla de comunicación. No se puede guardar el contexto (justamente
+        // falló la comunicación), pero SÍ hay que avisarle al Scheduler: si esta CPU se
+        // apaga en silencio, el proceso queda en EXEC para siempre y nadie lo saca.
         if (motivo == MOTIVO_ERROR)
         {
+            devolver_proceso_al_scheduler(fd_scheduler, pcb.PID, MOTIVO_ERROR);
             if (pcb.tabla_segmentos.entradas)
                 free(pcb.tabla_segmentos.entradas);
             break;

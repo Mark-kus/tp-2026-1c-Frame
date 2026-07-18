@@ -156,8 +156,7 @@ static void redespachar_mismo_cpu(t_cpu_context *cpu, t_PCB *pcb)
 
 static void manejar_exit(t_PCB *pcb)
 {
-    cambiar_estado(pcb, TERMINADO);
-    log_info(logger, "## (%d) finalizó su ejecución con motivo de EXIT", pcb->PID);
+    finalizar_proceso(pcb, "EXIT");
 }
 
 static void manejar_mutex_create(t_PCB *pcb, t_solicitud_syscall *solicitud)

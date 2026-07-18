@@ -24,4 +24,14 @@ void pasar_nuevo_a_listo(t_PCB *pcb);
  */
 bool admitir_proceso(t_PCB *pcb);
 
+/**
+ * Punto unico de finalizacion: cancela el timer de suspension, pasa el proceso a
+ * TERMINADO, loguea el motivo obligatorio y le pide a Kernel Memory que libere
+ * todo lo que ocupaba.
+ *
+ * @param pcb Proceso a finalizar.
+ * @param motivo Texto del log obligatorio ("EXIT", "SEG_FAULT", "ERROR_CPU", "BSOD").
+ */
+void finalizar_proceso(t_PCB *pcb, const char *motivo);
+
 #endif // LARGO_PLAZO_H_

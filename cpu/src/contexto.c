@@ -129,15 +129,21 @@ int guardar_contexto(int fd_memory, t_PCB *pcb)
 
 // Notifica al scheduler que el proceso terminó su turno de CPU.
 // Mapeo de motivos → op_codes del scheduler:
-//   MOTIVO_SEG_FAULT → CPU_FINISH       (el scheduler lo finaliza con motivo SEG_FAULT)
-//   MOTIVO_QUANTUM   → CHECK_INTERRUPT  (desalojado por fin de quantum)
-// Payload: [uint32_t PID]
+//   MOTIVO_SEG_FAULT → CPU_FINISH       (el proceso no sigue)
+//   MOTIVO_ERROR     → CPU_FINISH       (falla de comunicación de esta CPU)
+//   MOTIVO_QUANTUM   → CHECK_INTERRUPT  (desalojado, vuelve a READY)
+// Payload: [uint32_t PID][uint32_t motivo]
+//
+// El motivo va explícito: antes se colapsaba todo en el op_code y el Scheduler no
+// tenía cómo distinguir un SEG_FAULT de un fin normal, así que no podía loguear el
+// motivo de finalización que pide el enunciado.
 void devolver_proceso_al_scheduler(int fd_scheduler, uint32_t pid, t_motivo_retorno motivo)
 {
     op_code codigo;
     switch (motivo)
     {
     case MOTIVO_SEG_FAULT:
+    case MOTIVO_ERROR:
         codigo = CPU_FINISH;
         break;
     case MOTIVO_QUANTUM:
@@ -146,15 +152,19 @@ void devolver_proceso_al_scheduler(int fd_scheduler, uint32_t pid, t_motivo_reto
         break;
     }
 
-    uint32_t *stream = malloc(sizeof(uint32_t));
+    uint32_t size = sizeof(uint32_t) * 2;
+    void *stream = malloc(size);
     if (stream == NULL)
     {
         log_error(logger, "## PID: %u - Error al alocar stream para devolver al scheduler", pid);
         return;
     }
-    *stream = pid;
 
-    if (enviar_y_eliminar_paquete(fd_scheduler, codigo, stream, sizeof(uint32_t)) == -1)
+    uint32_t motivo_serializado = (uint32_t)motivo;
+    memcpy(stream, &pid, sizeof(uint32_t));
+    memcpy((char *)stream + sizeof(uint32_t), &motivo_serializado, sizeof(uint32_t));
+
+    if (enviar_y_eliminar_paquete(fd_scheduler, codigo, stream, size) == -1)
         log_error(logger, "## PID: %u - Error al notificar fin de ejecución al scheduler", pid);
     else
         log_info(logger, "## PID: %u - Devuelto al scheduler (motivo=%d)", pid, motivo);
