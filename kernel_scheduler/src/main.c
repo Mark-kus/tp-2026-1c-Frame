@@ -63,6 +63,7 @@ int main(int argc, char *argv[])
 
     // INICIALIZAR PLANIFICADOR
     iniciar_cpus();
+    mutex_registro_init();
 
     planificador = malloc(sizeof(t_planificador));
 
@@ -155,6 +156,11 @@ int main(int argc, char *argv[])
     pthread_create(&hilo_interrupciones, NULL, atender_interrupciones, server_int_fd_ptr);
     pthread_detach(hilo_interrupciones);
 
+    // Arrancar el planificador de corto plazo: asigna procesos LISTO a CPUs libres
+    pthread_t hilo_planificador;
+    pthread_create(&hilo_planificador, NULL, loop_planificador, NULL);
+    pthread_detach(hilo_planificador);
+
     while (1)
     {
         int cliente_fd = esperar_cliente(server_fd);
@@ -162,28 +168,43 @@ int main(int argc, char *argv[])
         if (cliente_fd == -1)
         {
             log_error(logger, "Error al conectar");
+            continue;
         }
-        else
+
+        // El rol decide el destino de la conexión: una CPU se registra para
+        // ser planificada (loop_escuchar_cpu), el resto son módulos de IO.
+        role_code rol_cliente;
+        if (_procesar_handshake_servidor(cliente_fd, &rol_cliente) == -1)
         {
-            pthread_t hilo_aceptar;
-
-            int *socket_ptr = malloc(sizeof(int));
-            if (socket_ptr == NULL)
-            {
-                close(cliente_fd);
-                continue;
-            }
-
-            *socket_ptr = cliente_fd;
-
-            if (pthread_create(&hilo_aceptar, NULL, solicitar_io, (void *)socket_ptr) != 0)
-            {
-                free(socket_ptr);
-                close(cliente_fd);
-                continue;
-            }
-
-            pthread_detach(hilo_aceptar);
+            log_error(logger, "Handshake de despacho fallido; cerrando cliente_fd");
+            close(cliente_fd);
+            continue;
         }
+
+        if (rol_cliente == ROLE_CPU)
+        {
+            agregar_cpu(cliente_fd);
+            continue;
+        }
+
+        pthread_t hilo_aceptar;
+
+        int *socket_ptr = malloc(sizeof(int));
+        if (socket_ptr == NULL)
+        {
+            close(cliente_fd);
+            continue;
+        }
+
+        *socket_ptr = cliente_fd;
+
+        if (pthread_create(&hilo_aceptar, NULL, solicitar_io, (void *)socket_ptr) != 0)
+        {
+            free(socket_ptr);
+            close(cliente_fd);
+            continue;
+        }
+
+        pthread_detach(hilo_aceptar);
     }
 }
