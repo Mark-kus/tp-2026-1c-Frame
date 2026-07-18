@@ -79,6 +79,20 @@ t_registros gestor_contexto_obtener(uint32_t pid)
     return resultado;
 }
 
+void gestor_contexto_liberar(uint32_t pid)
+{
+    char *clave = string_itoa((int)pid);
+    if (clave == NULL)
+        return;
+
+    pthread_mutex_lock(&mutex_contextos);
+    if (contextos_por_pid != NULL && dictionary_has_key(contextos_por_pid, clave))
+        free(dictionary_remove(contextos_por_pid, clave));
+    pthread_mutex_unlock(&mutex_contextos);
+
+    free(clave);
+}
+
 void gestor_contexto_destroy(void)
 {
     pthread_mutex_lock(&mutex_contextos);

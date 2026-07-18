@@ -84,6 +84,8 @@ void *solicitar_stdin(void *fd_conexion_ptr)
 
     free(mensaje);
     eliminar_paquete(paquete_respuesta);
+
+    return NULL;
 }
 
 void *solicitar_stdout(void *fd_conexion_ptr)
@@ -111,6 +113,8 @@ void *solicitar_stdout(void *fd_conexion_ptr)
     enviar_paquete(fd_conexion, paquete_peticion_stdout);
 
     eliminar_paquete(paquete_peticion_stdout);
+
+    return NULL;
 }
 
 void *solicitar_sleep(void *fd_conexion_ptr)
@@ -135,6 +139,8 @@ void *solicitar_sleep(void *fd_conexion_ptr)
     enviar_paquete(fd_conexion, paquete_peticion_sleep);
 
     eliminar_paquete(paquete_peticion_sleep);
+
+    return NULL;
 }
 
 void *solicitar_io(void *fd_conexion_ptr)

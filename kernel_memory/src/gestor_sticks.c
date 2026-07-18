@@ -42,6 +42,12 @@ void agregar_stick(t_list *lista, char *ip, int puerto, int tamanio, int fd)
     nuevo_stick->tamanio = tamanio;
     nuevo_stick->fd = fd;
 
+    pthread_mutex_init(&nuevo_stick->mutex_operacion, NULL);
+    pthread_mutex_init(&nuevo_stick->mutex_respuesta, NULL);
+    pthread_cond_init(&nuevo_stick->cond_respuesta, NULL);
+    nuevo_stick->respuesta = NULL;
+    nuevo_stick->esperando_respuesta = false;
+
     // Agregamos el stick al final de la lista
     list_add(lista, nuevo_stick);
 
@@ -196,86 +202,228 @@ void obtener_sticks_y_tamanios(t_list *lista, uint32_t *out_cantidad, uint32_t *
  * @param base_nueva Nueva base global.
  * @param tamanio Tamaño total del segmento a mover.
  */
+/**
+ * @brief Lee un rango de memoria global, fragmentando el pedido si cruza sticks.
+ *
+ * El protocolo de memory_stick para OP_MEMORY_READ es [uint32 dir][uint32 cantidad]
+ * y responde con los datos crudos.
+ *
+ * @param tabla_de_sticks Lista de sticks.
+ * @param base_global Direccion global de inicio.
+ * @param tamanio Cantidad de bytes a leer.
+ * @param destino Buffer del caller, con al menos `tamanio` bytes.
+ * @return 0 si se leyo todo, -1 si hubo error.
+ */
+// Busca un stick por su fd. Lo necesita el hilo lector para saber a que buzon dejarle
+// la respuesta de una operacion de memoria.
+t_stick *buscar_stick_por_fd(t_list *lista, int fd)
+{
+    pthread_mutex_lock(&mutex_lista);
+
+    t_stick *encontrado = NULL;
+    for (int i = 0; i < list_size(lista); i++)
+    {
+        t_stick *stick = list_get(lista, i);
+        if (stick->fd == fd)
+        {
+            encontrado = stick;
+            break;
+        }
+    }
+
+    pthread_mutex_unlock(&mutex_lista);
+    return encontrado;
+}
+
+bool depositar_respuesta_stick(t_stick *stick, t_paquete *paquete)
+{
+    pthread_mutex_lock(&stick->mutex_respuesta);
+
+    if (!stick->esperando_respuesta)
+    {
+        // Nadie pidio nada: el paquete no es una respuesta, lo maneja el llamador.
+        pthread_mutex_unlock(&stick->mutex_respuesta);
+        return false;
+    }
+
+    stick->respuesta = paquete;
+    stick->esperando_respuesta = false;
+    pthread_cond_signal(&stick->cond_respuesta);
+
+    pthread_mutex_unlock(&stick->mutex_respuesta);
+    return true;
+}
+
+// Manda un pedido al stick y espera la respuesta a traves del buzon. NO lee del socket:
+// del socket lee unicamente el hilo de atender_stick.
+static t_paquete *pedir_al_stick(t_stick *stick, op_code codigo, void *stream, uint32_t size)
+{
+    pthread_mutex_lock(&stick->mutex_respuesta);
+    stick->esperando_respuesta = true;
+    stick->respuesta = NULL;
+    pthread_mutex_unlock(&stick->mutex_respuesta);
+
+    if (enviar_y_eliminar_paquete(stick->fd, codigo, stream, size) == -1)
+    {
+        pthread_mutex_lock(&stick->mutex_respuesta);
+        stick->esperando_respuesta = false;
+        pthread_mutex_unlock(&stick->mutex_respuesta);
+        return NULL;
+    }
+
+    pthread_mutex_lock(&stick->mutex_respuesta);
+    while (stick->respuesta == NULL && stick->esperando_respuesta)
+        pthread_cond_wait(&stick->cond_respuesta, &stick->mutex_respuesta);
+
+    t_paquete *respuesta = stick->respuesta;
+    stick->respuesta = NULL;
+    pthread_mutex_unlock(&stick->mutex_respuesta);
+
+    return respuesta;
+}
+
+int leer_rango_global(t_list *tabla_de_sticks, int base_global, int tamanio, void *destino)
+{
+    int bytes_leidos = 0;
+
+    while (bytes_leidos < tamanio)
+    {
+        int global_actual = base_global + bytes_leidos;
+
+        t_stick *stick = buscar_stick_por_rango(tabla_de_sticks, global_actual);
+        if (stick == NULL)
+        {
+            log_error(logger, "Lectura global fuera de rango de los sticks (dir=%d)", global_actual);
+            return -1;
+        }
+
+        int espacio_restante = (stick->base_global + stick->tamanio) - global_actual;
+        int a_leer = tamanio - bytes_leidos;
+        if (espacio_restante < a_leer)
+            a_leer = espacio_restante;
+
+        uint32_t offset_local = (uint32_t)(global_actual - stick->base_global);
+        uint32_t cantidad = (uint32_t)a_leer;
+
+        // El payload se arma en el heap: enviar_y_eliminar_paquete() libera lo que
+        // recibe, asi que pasarle una variable de stack seria un free() invalido.
+        void *pedido = malloc(sizeof(uint32_t) * 2);
+        if (pedido == NULL)
+            return -1;
+        memcpy(pedido, &offset_local, sizeof(uint32_t));
+        memcpy((char *)pedido + sizeof(uint32_t), &cantidad, sizeof(uint32_t));
+
+        pthread_mutex_lock(&stick->mutex_operacion);
+        t_paquete *respuesta = pedir_al_stick(stick, OP_MEMORY_READ, pedido, sizeof(uint32_t) * 2);
+        pthread_mutex_unlock(&stick->mutex_operacion);
+
+        if (respuesta == NULL || respuesta->codigo_operacion != OP_OK || respuesta->buffer->size < cantidad)
+        {
+            log_error(logger, "Error al leer desde el stick %s:%d", stick->ip, stick->puerto);
+            eliminar_paquete(respuesta);
+            return -1;
+        }
+
+        memcpy((char *)destino + bytes_leidos, respuesta->buffer->stream, cantidad);
+        eliminar_paquete(respuesta);
+
+        bytes_leidos += a_leer;
+    }
+
+    return 0;
+}
+
+/**
+ * @brief Escribe un rango de memoria global, fragmentando si cruza sticks.
+ *
+ * El protocolo de memory_stick para OP_MEMORY_WRITE es
+ * [uint32 dir][uint32 cantidad][datos].
+ *
+ * @param tabla_de_sticks Lista de sticks.
+ * @param base_global Direccion global de inicio.
+ * @param tamanio Cantidad de bytes a escribir.
+ * @param origen Buffer con los datos.
+ * @return 0 si se escribio todo, -1 si hubo error.
+ */
+int escribir_rango_global(t_list *tabla_de_sticks, int base_global, int tamanio, void *origen)
+{
+    int bytes_escritos = 0;
+
+    while (bytes_escritos < tamanio)
+    {
+        int global_actual = base_global + bytes_escritos;
+
+        t_stick *stick = buscar_stick_por_rango(tabla_de_sticks, global_actual);
+        if (stick == NULL)
+        {
+            log_error(logger, "Escritura global fuera de rango de los sticks (dir=%d)", global_actual);
+            return -1;
+        }
+
+        int espacio_restante = (stick->base_global + stick->tamanio) - global_actual;
+        int a_escribir = tamanio - bytes_escritos;
+        if (espacio_restante < a_escribir)
+            a_escribir = espacio_restante;
+
+        uint32_t offset_local = (uint32_t)(global_actual - stick->base_global);
+        uint32_t cantidad = (uint32_t)a_escribir;
+
+        uint32_t size_pedido = sizeof(uint32_t) * 2 + cantidad;
+        void *pedido = malloc(size_pedido);
+        if (pedido == NULL)
+            return -1;
+
+        memcpy(pedido, &offset_local, sizeof(uint32_t));
+        memcpy((char *)pedido + sizeof(uint32_t), &cantidad, sizeof(uint32_t));
+        memcpy((char *)pedido + sizeof(uint32_t) * 2, (char *)origen + bytes_escritos, cantidad);
+
+        pthread_mutex_lock(&stick->mutex_operacion);
+        t_paquete *respuesta = pedir_al_stick(stick, OP_MEMORY_WRITE, pedido, size_pedido);
+        pthread_mutex_unlock(&stick->mutex_operacion);
+
+        if (respuesta == NULL || respuesta->codigo_operacion != OP_OK)
+        {
+            log_error(logger, "Error al escribir en el stick %s:%d", stick->ip, stick->puerto);
+            eliminar_paquete(respuesta);
+            return -1;
+        }
+
+        eliminar_paquete(respuesta);
+        bytes_escritos += a_escribir;
+    }
+
+    return 0;
+}
+
 void mover_segmento_en_stick(t_list *tabla_de_sticks, int base_vieja, int base_nueva, int tamanio)
 {
-    int bytes_movidos = 0;
+    if (tamanio <= 0)
+        return;
 
-    // Iteramos hasta que la cantidad de bytes movidos sea igual al tamaño del segmento
-    while (bytes_movidos < tamanio)
+    // Se lee todo el segmento a un buffer intermedio y despues se escribe en su lugar
+    // nuevo. Hacerlo en dos pasos evita pisar datos cuando el origen y el destino se
+    // solapan, que es justo lo que pasa al compactar (los segmentos se corren hacia
+    // atras sobre si mismos).
+    void *buffer = malloc(tamanio);
+    if (buffer == NULL)
     {
-
-        // 1. Calculamos las posiciones globales actuales en este ciclo
-        int global_origen = base_vieja + bytes_movidos;
-        int global_destino = base_nueva + bytes_movidos;
-
-        // 2. Buscamos en qué sticks caen estas direcciones
-        t_stick *stick_origen = buscar_stick_por_rango(tabla_de_sticks, global_origen);
-        t_stick *stick_destino = buscar_stick_por_rango(tabla_de_sticks, global_destino);
-
-        if (stick_origen == NULL || stick_destino == NULL)
-        {
-            log_error(logger, "Offset global fuera de rango de los sticks");
-            return;
-        }
-
-        // 3. Calculamos cuánto espacio queda DISPONIBLE en el stick origen y en el destino
-        int espacio_restante_origen = (stick_origen->base_global + stick_origen->tamanio) - global_origen;
-        int espacio_restante_destino = (stick_destino->base_global + stick_destino->tamanio) - global_destino;
-
-        // 4. Determinamos cuántos bytes vamos a mover en este bloque.
-        int bytes_a_mover = tamanio - bytes_movidos;
-
-        if (espacio_restante_origen < bytes_a_mover)
-        {
-            bytes_a_mover = espacio_restante_origen;
-        }
-        if (espacio_restante_destino < bytes_a_mover)
-        {
-            bytes_a_mover = espacio_restante_destino;
-        }
-
-        // 5. Calculamos los offsets locales (relativos al inicio de cada stick)
-        int offset_local_origen = global_origen - stick_origen->base_global;
-        int offset_local_destino = global_destino - stick_destino->base_global;
-
-        // 6. Enviamos al stick origen la orden de leer
-        enviar_y_eliminar_paquete(
-            stick_origen->fd,
-            OP_MEMORY_READ,
-            &offset_local_origen,
-            sizeof(int));
-        t_paquete *paquete_leido = recibir_paquete_socket(stick_origen->fd);
-        if (paquete_leido == NULL || paquete_leido->codigo_operacion != OP_OK)
-        {
-            log_error(logger, "Error al leer desde el stick origen");
-            eliminar_paquete(paquete_leido);
-            return;
-        }
-
-        // 7. Enviamos al stick destino la orden de escribir
-        enviar_y_eliminar_paquete(
-            stick_destino->fd,
-            OP_MEMORY_WRITE,
-            paquete_leido->buffer->stream,
-            bytes_a_mover);
-        t_paquete *paquete_escrito = recibir_paquete_socket(stick_destino->fd);
-        if (paquete_escrito == NULL || paquete_escrito->codigo_operacion != OP_OK)
-        {
-            log_error(logger, "Error al escribir en el stick destino");
-            eliminar_paquete(paquete_leido);
-            eliminar_paquete(paquete_escrito);
-            return;
-        }
-        // Limpiamos los paquetes recibidos
-        eliminar_paquete(paquete_leido);
-        eliminar_paquete(paquete_escrito);
-
-        log_info(logger, "Movidos %d bytes de stick %s:%d (offset %d) a stick %s:%d (offset %d)",
-                 bytes_a_mover,
-                 stick_origen->ip, stick_origen->puerto, offset_local_origen,
-                 stick_destino->ip, stick_destino->puerto, offset_local_destino);
-
-        // 8. Sumamos lo que acabamos de mover y repetimos el ciclo si todavía quedan bytes
-        bytes_movidos += bytes_a_mover;
+        log_error(logger, "No se pudo reservar %d bytes para mover el segmento", tamanio);
+        return;
     }
+
+    if (leer_rango_global(tabla_de_sticks, base_vieja, tamanio, buffer) != 0)
+    {
+        free(buffer);
+        return;
+    }
+
+    if (escribir_rango_global(tabla_de_sticks, base_nueva, tamanio, buffer) != 0)
+    {
+        free(buffer);
+        return;
+    }
+
+    free(buffer);
+
+    log_info(logger, "Movidos %d bytes de la dirección global %d a la %d", tamanio, base_vieja, base_nueva);
 }

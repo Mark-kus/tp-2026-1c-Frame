@@ -31,6 +31,14 @@ int iniciar_servidor(char *puerto)
 		freeaddrinfo(servinfo);
 		return -1;
 	}
+	// Sin esto, al reiniciar un modulo el puerto queda en TIME_WAIT y el bind falla
+	// con "Address already in use" durante ~1 minuto.
+	int reutilizar = 1;
+	if (setsockopt(socket_servidor, SOL_SOCKET, SO_REUSEADDR, &reutilizar, sizeof(reutilizar)) == -1)
+	{
+		log_warning(logger, "No se pudo activar SO_REUSEADDR; el puerto puede tardar en liberarse");
+	}
+
 	// Asociamos el socket a un puerto
 	if (bind(socket_servidor, servinfo->ai_addr, servinfo->ai_addrlen) == -1)
 	{
