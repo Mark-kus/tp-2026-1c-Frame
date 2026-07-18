@@ -155,7 +155,25 @@ void enviar_interupcion_a_proceso(int fd_conexion_cpu, t_PCB *pcb)
     eliminar_paquete(paquete_respuesta);
 }
 
-t_PCB * monitor_enviar_a_cpu()
+void desalojar_proceso_cmn(t_PCB *pcb){
+    t_list *lista_listos = obtener_lista_por_estado(EJECUTANDO);
+
+    bool _has_a(void* ptr) {
+        t_PCB* process = (t_PCB*) ptr;
+        return pcb->PID == process->PID;
+    }
+    
+    t_PCB* removed = list_remove_by_condition(lista_listos, _has_a);
+
+    if(removed)
+    {
+        agregar_pcb_a_cola_prioritaria(removed);
+        cambiar_estado(pcb, LISTO);
+    }
+
+}
+
+t_PCB * monitor_enviar_a_cpu(int fd_conexion_cpu)
 {
     t_list *lista_listos = obtener_lista_por_estado(LISTO);
     if (lista_listos == NULL || list_is_empty(lista_listos))
@@ -182,9 +200,11 @@ t_PCB * monitor_enviar_a_cpu()
 
         if(pcb_a_enviar->estado != EJECUTANDO) {
             log_error(logger, "Error: El proceso no pasó a estado EJECUTANDO después de enviarlo a la CPU");
-            list_add_in_index(lista_listos, 0, pcb_a_enviar); // la mando al principio de vuelta
-        } else {
-            list_add(lista_listos, pcb_a_enviar); // Agregar el proceso al final de la lista para mantener el orden
+            if(planificador->algoritmo_actual == CMN){
+                agregar_pcb_a_cola_prioritaria(pcb_a_enviar); 
+            } else {
+                list_add_in_index(lista_listos, 0, pcb_a_enviar); // la mando al principio de vuelta
+            }
         }
     }
     pthread_mutex_unlock(&mutex_listos);
@@ -416,7 +436,7 @@ t_planificador inicializar_fifo(t_config *config)
 
 void ejecutar_fifo(int fd_conexion_cpu)
 {
-   t_PCB *pcb_enviado = monitor_enviar_a_cpu();
+   monitor_enviar_a_cpu(fd_conexion_cpu);
 }
 
 //==========================================================================================
@@ -454,7 +474,7 @@ void *esperar_quantum(void *arg)
 void ejecutar_rr(int fd_conexion_cpu)
 {
     // Tomo el proceso del estado LISTO y lo envío a la CPU para que se ejecute
-    t_PCB *pcb_enviado = monitor_enviar_a_cpu();
+    t_PCB *pcb_enviado = monitor_enviar_a_cpu(fd_conexion_cpu);
 
     // Si el proceso fue enviado a la cpu ejecuto un hilo que espera el quantum para enviar una interrupción al proceso si este no terminó de ejecutarse
     if(pcb_enviado != NULL) {
@@ -497,68 +517,88 @@ t_planificador inicializar_cmn(t_config *config)
     planificador.algoritmo_actual = CMN;
     config_tabla_CMN* cmn = &planificador.configuracion_algoritmo.cmn;
 
-    cmn->desalojo_habilitado = strcmp(
-            config_get_string_value(
-                config,
-                "QUEUE_PREEMPTION"
-            ),
-            "TRUE"
-        ) == 0;
-
-    cmn->algoritmos_por_nivel = string_iterate_lines(
-        config_get_array_value(
-            config,
-            "QUEUES_ALGORITHMS"
-        ),
-        convertir_string_a_algoritmo
+    char** queues_algorithms = config_get_array_value(
+        config,
+        "QUEUES_ALGORITHMS"
     );
-        
-    cmn->quantums_por_nivel= string_iterate_lines(
-        config_get_array_value(
-            config,
-            "QUANTUM_PER_LEVEL"
-        )
-        , atoi);
-    
+
+    char** quantums = config_get_array_value(
+        config,
+        "QUANTUM_PER_LEVEL"
+    );
+
     int cantidad = 0;
     while(queues_algorithms[cantidad] != NULL)
+    {
         cantidad++;
+    }
+
+    cmn->desalojo_habilitado = strcmp(
+        config_get_string_value( config, "QUEUE_PREEMPTION"),
+        "TRUE"
+    ) == 0;
     cmn->cantidad_niveles_prioridad = cantidad;
+    cmn->algoritmos_por_nivel = malloc(sizeof(t_algoritmo_planificacion)* cantidad);
+    cmn->quantums_por_nivel = malloc(sizeof(int) * cantidad);
+
+    for(int i = 0; i < cantidad; i++)
+    {
+        cmn->algoritmos_por_nivel[i] =
+            convertir_string_a_algoritmo(
+                queues_algorithms[i]
+            );
+
+        cmn->quantums_por_nivel[i] =
+            string_a_entero(
+                quantums[i]
+            );
+    }
 
     return planificador;
 }
 
 bool comparar_prioridad(void* a, void* b)
 {
-    t_PCB* pcb_a = a;
-    t_PCB* pcb_b = b;
+    t_PCB* pcb_a = (t_PCB*) a;
+    t_PCB* pcb_b = (t_PCB*) b;
 
     return pcb_a->prioridad_heredada <= pcb_b->prioridad_heredada;
 }
 
-bool proceso_de_menor_prioritario_ejecutando(t_PCB* pcb)
+bool proceso_de_menor_prioridad_ejecutando(t_PCB* pcb)
 {
     t_list *lista_ejecutando = obtener_lista_por_estado(EJECUTANDO);
-    
+
+    for (int i = 0; i < list_size(lista_ejecutando); i++)
+    {
+        t_PCB* proceso = list_get(lista_ejecutando, i);
+
+        if (proceso->prioridad_heredada > pcb->prioridad_heredada)
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 void agregar_pcb_a_cola_prioritaria(t_PCB* pcb)
 {
-    if(planificador->configuracion_algoritmo.cmn.desalojo_habilitado && !proceso_de_menor_prioritario_ejecutando(pcb)) {
-        desalojar_proceso(pcb);
-    }
-
     t_list *lista_listos = obtener_lista_por_estado(LISTO);
     pthread_mutex_lock(&mutex_listos);
-    int indice = list_add_sorted(lista_listos, pcb, comparar_prioridad); 
+        list_add_sorted(lista_listos, pcb, comparar_prioridad); 
     pthread_mutex_unlock(&mutex_listos);
     cambiar_estado(pcb, LISTO);
+
+    // Si validar si el desalojo esta activado y desalojar si hay un proceso menos prioritario ejecutando
+    if(planificador->configuracion_algoritmo.cmn.desalojo_habilitado && proceso_de_menor_prioridad_ejecutando(pcb)) {
+        desalojar_proceso(pcb);
+    }
 }
 
-void ejecutar_cmn(int fd_conexion_cpu){
-    t_list *lista_listos = obtener_lista_por_estado(LISTO);
-
-    t_PCB *pcb_enviado = monitor_enviar_a_cpu();
+void ejecutar_cmn(int fd_conexion_cpu)
+{
+    t_PCB *pcb_enviado = monitor_enviar_a_cpu(fd_conexion_cpu);
 
     if(pcb_enviado != NULL && planificador
         ->configuracion_algoritmo.cmn.algoritmos_por_nivel[ pcb_enviado->prioridad_heredada ] == RR

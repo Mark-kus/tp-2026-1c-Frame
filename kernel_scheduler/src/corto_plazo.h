@@ -10,6 +10,7 @@
 #include "estado_procesos.h"
 #include "mensajes.h"
 #include "structs.h"
+#include "funciones.h"
 
 extern t_log *logger;
 
@@ -84,7 +85,16 @@ void desalojar_proceso(t_PCB *pcb);
 //Ejecucion de planificadores
 void ejecutar_fifo(int fd_conexion_cpu);
 void ejecutar_rr(int fd_conexion_cpu);
+
+// Funciones CMN
 void ejecutar_cmn(int fd_conexion_cpu);
+t_algoritmo_planificacion convertir_string_a_algoritmo(char* string);
+t_planificador inicializar_cmn(t_config *config);
+bool comparar_prioridad(void* a, void* b);
+void agregar_pcb_a_cola_prioritaria(t_PCB* pcb);
+void ejecutar_cmn(int fd_conexion_cpu);
+bool proceso_de_menor_prioridad_ejecutando(t_PCB* pcb);
+
 
 //Funciones de comunicación con CPU
 void enviar_proceso_a_ejecutar(int fd_conexion_cpu, t_PCB *pcb);
