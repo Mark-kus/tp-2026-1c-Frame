@@ -80,6 +80,7 @@ typedef struct
     t_estado_proceso estado;           // Estado actual del proceso
     t_registros registros;             // Registros de la CPU del proceso
     char *path_instrucciones;          // Path del archivo de instrucciones
+    uint32_t proximo_sid;              // Proximo id de segmento a asignar (solo lo usa el Scheduler, en MEM_ALLOC)
     t_tabla_segmentos tabla_segmentos; // Tabla de segmentos (solo poblada en CPU)
 } t_PCB;
 
@@ -149,7 +150,23 @@ typedef enum
     OP_STDOUT_REQUEST,
     OP_STDOUT_END,
     OP_SLEEP_REQUEST,
-    OP_SLEEP_END
+    OP_SLEEP_END,
+
+    // ---------------------------------------------------------------------------
+    // Se agregan siempre AL FINAL: los valores del enum viajan por socket, y meter
+    // uno en el medio correria la numeracion de todos los que le siguen, rompiendo
+    // la compatibilidad con cualquier modulo que no se haya recompilado.
+    // ---------------------------------------------------------------------------
+
+    // SCHEDULER -> KERNEL MEMORY (ciclo de vida del proceso)
+    OP_CREAR_PROCESO,      // [PID][prioridad][largo_path][path] -> OP_OK / OP_ERROR
+    OP_FINALIZAR_PROCESO,  // [PID] -> OP_OK
+    OP_SUSPENDER_PROCESO,  // [PID] -> OP_OK [bytes_liberados] / OP_ERROR
+    OP_DESUSPENDER_PROCESO, // [PID] -> OP_OK / OP_ERROR (no entra en memoria)
+    OP_CONSULTAR_ESPACIO,  // [PID] -> OP_OK [entra_sin_compactar][bytes_req][mayor_hueco]
+
+    // CPU -> SCHEDULER
+    OP_IDENTIFICAR_CPU     // [largo_id][id]: aparea el socket de dispatch con el de interrupciones
 } op_code;
 
 /**
@@ -166,6 +183,14 @@ typedef enum
     ROLE_IO_STDIN,
     ROLE_IO_STDOUT,
     ROLE_IO_SLEEP,
+
+    // Se agrega AL FINAL por el mismo motivo que los op_codes: el rol viaja por el
+    // handshake, y meterlo en el medio correria la numeracion de los que le siguen.
+    //
+    // Segunda conexion del Scheduler contra Kernel Memory, dedicada a los avisos que KM
+    // manda por iniciativa propia (tamaño de memoria, corrupcion). Tenerlos en su propia
+    // conexion evita que un aviso se cuele como respuesta a un pedido.
+    ROLE_KERNEL_SCHEDULER_EVENTOS,
 } role_code;
 
 /**

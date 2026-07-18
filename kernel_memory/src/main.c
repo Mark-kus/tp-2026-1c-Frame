@@ -68,6 +68,7 @@ int main(int argc, char *argv[])
     tabla_de_segmentos = inicializar_tabla_segmentos();
     inicializar_tabla_segmentos();
     gestor_swap_init();
+    gestor_suspension_init();
 
     char *puerto_escucha = config_get_required(config, "PORT_KERNEL_MEMORY");
     int fd_escucha = iniciar_servidor(puerto_escucha);
@@ -124,13 +125,23 @@ int main(int argc, char *argv[])
             break;
 
         case ROLE_KERNEL_SCHEDULER:
-            log_info(logger, "Cliente conectado: Scheduler");
+            log_info(logger, "Cliente conectado: Scheduler (pedidos)");
 
-            void wait_fd_scheduler();
-            fd_scheduler = *fd_conexion_ptr;
-            void signal_fd_scheduler();
-
+            // Esta conexión es sólo request/response. Los avisos espontáneos van por
+            // ROLE_KERNEL_SCHEDULER_EVENTOS: si salieran por acá, el Scheduler los
+            // leería creyendo que son la respuesta al pedido que tiene en curso.
             handler = atender_scheduler;
+            thread_args = fd_conexion_ptr;
+            break;
+
+        case ROLE_KERNEL_SCHEDULER_EVENTOS:
+            log_info(logger, "Cliente conectado: Scheduler (eventos)");
+
+            wait_fd_scheduler();
+            fd_scheduler = *fd_conexion_ptr;
+            signal_fd_scheduler();
+
+            handler = atender_scheduler_eventos;
             thread_args = fd_conexion_ptr;
             break;
 

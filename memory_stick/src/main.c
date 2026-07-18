@@ -132,6 +132,7 @@ int main(int argc, char *argv[])
 
     args->fd = fd_kernel_memory;
     args->memoria = memoria;
+    args->requiere_handshake = false; // ya se presentó como cliente en el crear_conexion de arriba
 
     pthread_t thread_kernel_memory;
     if (pthread_create(&thread_kernel_memory, NULL, atender_sock, args) != 0)
@@ -179,6 +180,7 @@ int main(int argc, char *argv[])
 
         args_cpu->fd = fd_cpu;
         args_cpu->memoria = memoria;
+        args_cpu->requiere_handshake = true;
 
         pthread_t thread_cpu;
         if (pthread_create(&thread_cpu, NULL, atender_sock, args_cpu) != 0)

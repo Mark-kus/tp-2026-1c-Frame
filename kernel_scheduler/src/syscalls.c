@@ -2,6 +2,9 @@
 #include "mutex.h"
 #include "mediano_plazo.h"
 #include "cliente_io.h"
+#include "largo_plazo.h"
+#include "km_cliente.h"
+#include "pausa.h"
 #include <instrucciones.h>
 #include <stdlib.h>
 #include <string.h>
@@ -135,13 +138,40 @@ t_solicitud_syscall *deserializar_syscall(t_buffer *buffer)
 // futuro, las syscalls de memoria, no bloquean: el proceso sigue).
 static void redespachar_mismo_cpu(t_cpu_context *cpu, t_PCB *pcb)
 {
-    enviar_proceso_a_ejecutar(cpu->fd, pcb);
+    // Si hay una compactación en curso no se puede seguir ejecutando: el proceso
+    // vuelve al frente de LISTO y la CPU queda libre.
+    if (esta_pausado())
+    {
+        quitar_proceso_de_estado_por_pid(pcb->estado, pcb->PID);
+        pcb->estado = LISTO;
+        agregar_proceso_a_estado_al_frente(LISTO, pcb);
+        liberar_cpu(cpu);
+        return;
+    }
+
+    // Mientras se atendía la syscall pudo entrar a READY un proceso más prioritario
+    // (típicamente el que acaba de crear este mismo INIT_PROC). El desalojo por
+    // interrupción no lo cubre: la CPU estaba en CPU_EN_SYSCALL y la interrupción no
+    // tenía a quién ir. Se chequea acá, que es un punto sin carreras.
+    if (debe_ceder_por_prioridad(pcb))
+    {
+        log_info(logger, "## (%d) Cede la CPU: hay un proceso más prioritario en READY", pcb->PID);
+        cambiar_estado(pcb, LISTO);
+        liberar_cpu(cpu);
+        return;
+    }
+
+    pthread_mutex_lock(&cpu->mutex);
+    cpu->estado = CPU_EJECUTANDO;
+    int fd_dispatch = cpu->fd_dispatch;
+    pthread_mutex_unlock(&cpu->mutex);
+
+    enviar_proceso_a_ejecutar(fd_dispatch, pcb);
 }
 
 static void manejar_exit(t_PCB *pcb)
 {
-    cambiar_estado(pcb, TERMINADO);
-    log_info(logger, "## (%d) finalizó su ejecución con motivo de EXIT", pcb->PID);
+    finalizar_proceso(pcb, "EXIT");
 }
 
 static void manejar_mutex_create(t_PCB *pcb, t_solicitud_syscall *solicitud)
@@ -182,7 +212,12 @@ static void manejar_mutex_unlock(t_PCB *pcb, t_solicitud_syscall *solicitud)
     {
         // Pasa a LISTO: no necesariamente vuelve a la CPU que lo bloqueo, la
         // toma el planificador cuando haya una CPU libre.
-        cambiar_estado(desbloqueado, LISTO);
+        //
+        // Va por desbloquear_proceso() y no por cambiar_estado() directo porque el
+        // proceso tiene un timer de suspension corriendo desde que se bloqueo: si no
+        // se cancela, mas tarde vence y suspende un proceso que ya esta en READY o
+        // ejecutando. Ademas contempla el caso de que ya haya sido suspendido.
+        desbloquear_proceso(desbloqueado);
     }
 }
 
@@ -264,10 +299,70 @@ static void manejar_sleep(t_PCB *pcb, t_solicitud_syscall *solicitud)
 // (todavía no hay conexión expuesta a Kernel Memory), reencola en LISTO
 // para no perder el proceso.
 static void manejar_pendiente(t_PCB *pcb, const char *nombre_syscall)
+    // INIT_PROC crea un proceso NUEVO; el padre no se bloquea, sigue ejecutando.
+    // Los argumentos llegan como literales del pseudocódigo: [0] = path, [1] = prioridad.
+    static void manejar_init_proc(t_PCB *padre, t_solicitud_syscall *solicitud)
 {
-    log_warning(logger, "## (%d) Syscall %s todavía no implementada en el Scheduler; se reencola en LISTO",
-                pcb->PID, nombre_syscall);
-    cambiar_estado(pcb, LISTO);
+    if (solicitud->cantidad_argumentos < 2)
+    {
+        log_error(logger, "## (%d) INIT_PROC necesita path y prioridad", padre->PID);
+        return;
+    }
+
+    char *path = solicitud->argumentos[0];
+    uint32_t prioridad = (uint32_t)string_a_entero(solicitud->argumentos[1]);
+    uint32_t pid_hijo = siguiente_pid();
+
+    t_PCB *hijo = crear_proceso(pid_hijo, prioridad, path);
+    if (hijo == NULL)
+    {
+        log_error(logger, "## (%d) No se pudo crear el proceso hijo con path %s", padre->PID, path);
+        return;
+    }
+
+    admitir_proceso(hijo);
+}
+
+static void manejar_mem_alloc(t_PCB *pcb, t_solicitud_syscall *solicitud)
+{
+    if (solicitud->cantidad_argumentos < 1)
+    {
+        log_error(logger, "## (%d) MEM_ALLOC sin tamaño", pcb->PID);
+        return;
+    }
+
+    uint32_t tamanio = (uint32_t)string_a_entero(solicitud->argumentos[0]);
+    uint32_t sid = pcb->proximo_sid;
+
+    if (!km_crear_segmento(pcb->PID, sid, tamanio))
+    {
+        // Kernel Memory no pudo darle memoria ni compactando: el proceso no puede seguir.
+        log_error(logger, "## (%d) MEM_ALLOC de %u bytes rechazado por Kernel Memory", pcb->PID, tamanio);
+        finalizar_proceso(pcb, "OUT_OF_MEMORY");
+        return;
+    }
+
+    pcb->proximo_sid++;
+    log_info(logger, "## (%d) MEM_ALLOC - Segmento: %u - Tamaño: %u", pcb->PID, sid, tamanio);
+}
+
+static void manejar_mem_free(t_PCB *pcb, t_solicitud_syscall *solicitud)
+{
+    if (solicitud->cantidad_argumentos < 1)
+    {
+        log_error(logger, "## (%d) MEM_FREE sin id de segmento", pcb->PID);
+        return;
+    }
+
+    uint32_t sid = (uint32_t)string_a_entero(solicitud->argumentos[0]);
+
+    if (!km_eliminar_segmento(pcb->PID, sid))
+    {
+        log_error(logger, "## (%d) MEM_FREE del segmento %u falló", pcb->PID, sid);
+        return;
+    }
+
+    log_info(logger, "## (%d) MEM_FREE - Segmento: %u", pcb->PID, sid);
 }
 
 void atender_syscall(t_cpu_context *cpu, t_PCB *pcb, t_solicitud_syscall *solicitud)
@@ -295,7 +390,10 @@ void atender_syscall(t_cpu_context *cpu, t_PCB *pcb, t_solicitud_syscall *solici
         }
         else
         {
-            cambiar_estado(pcb, BLOQUEADO);
+            // Va por bloquear_proceso() y no por cambiar_estado() directo: además de la
+            // transición, arranca el timer de suspensión. Sin eso un proceso bloqueado
+            // nunca se suspende.
+            bloquear_proceso(pcb);
             liberar_cpu(cpu);
         }
         break;
@@ -316,11 +414,24 @@ void atender_syscall(t_cpu_context *cpu, t_PCB *pcb, t_solicitud_syscall *solici
         liberar_cpu(cpu);
         break;
 
-    case INST_MEM_ALLOC:
-    case INST_MEM_FREE:
+    // Las tres siguen ejecutando en la misma CPU: no bloquean al proceso que las pidió.
     case INST_INIT_PROC:
-        manejar_pendiente(pcb, solicitud->nombre);
-        liberar_cpu(cpu);
+        manejar_init_proc(pcb, solicitud);
+        redespachar_mismo_cpu(cpu, pcb);
+        break;
+
+    case INST_MEM_ALLOC:
+        manejar_mem_alloc(pcb, solicitud);
+        // Si MEM_ALLOC falló el proceso ya fue finalizado; no hay a quién redespachar.
+        if (pcb->estado == TERMINADO)
+            liberar_cpu(cpu);
+        else
+            redespachar_mismo_cpu(cpu, pcb);
+        break;
+
+    case INST_MEM_FREE:
+        manejar_mem_free(pcb, solicitud);
+        redespachar_mismo_cpu(cpu, pcb);
         break;
 
     default:

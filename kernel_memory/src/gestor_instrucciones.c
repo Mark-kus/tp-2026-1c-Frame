@@ -177,6 +177,23 @@ void gestor_instrucciones_init(const char *basepath)
     pthread_mutex_unlock(&mutex_instrucciones);
 }
 
+void gestor_instrucciones_liberar(uint32_t pid)
+{
+    char *clave_pid = string_itoa((int)pid);
+    if (clave_pid == NULL)
+        return;
+
+    pthread_mutex_lock(&mutex_instrucciones);
+    if (instrucciones_por_pid != NULL && dictionary_has_key(instrucciones_por_pid, clave_pid))
+    {
+        t_list *lista = dictionary_remove(instrucciones_por_pid, clave_pid);
+        list_destroy_and_destroy_elements(lista, free);
+    }
+    pthread_mutex_unlock(&mutex_instrucciones);
+
+    free(clave_pid);
+}
+
 int gestor_instrucciones_cargar(uint32_t pid, const char *path_relativo)
 {
     if (path_relativo == NULL)

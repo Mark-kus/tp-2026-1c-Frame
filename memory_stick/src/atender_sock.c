@@ -116,24 +116,35 @@ void *atender_sock(void *args_ptr)
     t_atender_args *args = (t_atender_args *)args_ptr;
     int fd_cpu = args->fd;
     t_memoria_stick *memoria = args->memoria;
+    bool requiere_handshake = args->requiere_handshake;
     free(args_ptr);
 
-    role_code rol_cliente;
-    if (_procesar_handshake_servidor(fd_cpu, &rol_cliente) == -1)
+    // La conexion con Kernel Memory ya se presento en main() (el stick es el cliente
+    // ahi), asi que no hay handshake que procesar: si lo hicieramos, leeriamos el
+    // primer OP_MEMORY_READ como si fuera un role_code y cerrariamos la conexion.
+    if (requiere_handshake)
     {
-        close(fd_cpu);
-        return NULL;
-    }
+        role_code rol_cliente;
+        if (_procesar_handshake_servidor(fd_cpu, &rol_cliente) == -1)
+        {
+            close(fd_cpu);
+            return NULL;
+        }
 
-    switch (rol_cliente)
+        switch (rol_cliente)
+        {
+        case ROLE_CPU:
+            log_info(logger, "Cliente conectado: CPU");
+            break;
+        default:
+            log_error(logger, "Rol no soportado: %d", rol_cliente);
+            close(fd_cpu);
+            return NULL;
+        }
+    }
+    else
     {
-    case ROLE_CPU:
-        log_info(logger, "Cliente conectado: CPU");
-        break;
-    default:
-        log_error(logger, "Rol no soportado: %d", rol_cliente);
-        close(fd_cpu);
-        return NULL;
+        log_info(logger, "Atendiendo pedidos de memoria de Kernel Memory");
     }
 
     atender_tarea(fd_cpu, memoria);

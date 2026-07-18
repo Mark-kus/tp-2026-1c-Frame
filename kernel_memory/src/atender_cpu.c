@@ -101,7 +101,8 @@ void *atender_cpu(void *fd_conexion_ptr)
             memcpy(&pid, paquete->buffer->stream, sizeof(uint32_t));
 
             t_registros registros = gestor_contexto_obtener(pid);
-            t_tabla_segmentos segmentos_del_pid = {};
+            t_tabla_segmentos segmentos_del_pid = {0};
+            segmentos_del_pid.entradas = list_create();
             obtener_segmentos_por_pid(tabla_de_segmentos, pid, segmentos_del_pid.entradas);
             segmentos_del_pid.cantidad = list_size(segmentos_del_pid.entradas);
 
@@ -113,6 +114,7 @@ void *atender_cpu(void *fd_conexion_ptr)
             if (stream_resp == NULL)
             {
                 log_error(logger, "Error al alocar respuesta de contexto para PID %u", pid);
+                list_destroy(segmentos_del_pid.entradas);
                 eliminar_paquete(paquete);
                 close(fd_conexion);
                 return NULL;
@@ -123,8 +125,19 @@ void *atender_cpu(void *fd_conexion_ptr)
             cursor += sizeof(t_registros);
             memcpy(cursor, &segmentos_del_pid.cantidad, sizeof(uint32_t));
             cursor += sizeof(uint32_t);
-            if (bytes_segmentos > 0)
-                memcpy(cursor, segmentos_del_pid.entradas, bytes_segmentos);
+
+            // Los segmentos van uno por uno: `entradas` es una t_list (nodos enlazados),
+            // no un array plano, asi que copiarla de una sola vez mandaria punteros.
+            for (uint32_t i = 0; i < segmentos_del_pid.cantidad; i++)
+            {
+                t_segmento *segmento = list_get(segmentos_del_pid.entradas, i);
+                memcpy(cursor, segmento, sizeof(t_segmento));
+                cursor += sizeof(t_segmento);
+            }
+
+            // La lista es solo el contenedor del recorrido; los t_segmento siguen
+            // siendo de tabla_de_segmentos, asi que se destruye sin liberar elementos.
+            list_destroy(segmentos_del_pid.entradas);
 
             if (enviar_y_eliminar_paquete(fd_conexion, OP_OK, stream_resp, tam_paquete) <= 0)
             {
