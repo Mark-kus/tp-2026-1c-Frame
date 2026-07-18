@@ -42,7 +42,6 @@ void *atender_swap(void *fd_conexion_ptr)
     log_info(logger, "SWAP informó -> Tamaño total: %u | Tamaño de bloque: %u", size_total, block_size);
     log_info(logger, "Conexión con Swap lista (fd=%d) para atender pedidos de bloques", fd_conexion);
 
-    
+   
     return NULL;
 }
-
