@@ -53,17 +53,19 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t base_global; // Dirección física global donde arranca el segmento
-    uint32_t tamano;      // Tamaño real del segmento (<= TAM_MAX_SEGMENTO)
-} t_entrada_segmento;
+    int pid;
+    int id_segmento;
+    int base;
+    int tamanio;
+} t_segmento;
 
 /**
  * Tabla de segmentos de un proceso
  */
 typedef struct
 {
-    t_entrada_segmento *entradas; // Array de entradas
-    uint32_t cantidad;            // Cantidad de segmentos
+    t_list *entradas;  // Array de entradas
+    uint32_t cantidad; // Cantidad de segmentos
 } t_tabla_segmentos;
 
 /**
@@ -101,6 +103,7 @@ typedef struct
 typedef enum
 {
     OP_OK,
+    OP_ERROR,
     // CPU <-> SCHEDULER
     OP_DESPACHAR_PROCESO,  // Scheduler -> CPU: envía PID a ejecutar
     OP_FIN_QUANTUM,        // CPU -> Scheduler: devuelve contexto por fin de quantum
@@ -128,7 +131,15 @@ typedef enum
     CHECK_INTERRUPT,
     OP_INFORMAR_TAMANIO,
     OP_INFORMAR_CORRUPCION,
+    OP_INFORMAR_COMPACTACION,
+    OP_CREAR_SEGMENTO,
+    OP_ELIMINAR_SEGMENTO,
     // SWAP
+    OP_SWAP_INFO,                // swap informa a KM tamaño total y tamaño de bloque
+    OP_SWAP_LEER_BLOQUE,         // KM a swap pide leer un bloque
+    OP_SWAP_ESCRIBIR_BLOQUE,     // KM a swap pide escribir un bloque
+    OP_SWAP_RESPUESTA_LECTURA,   // swap a KM contenido leído (o status -1 si error)
+    OP_SWAP_RESPUESTA_ESCRITURA, // swap a KM status de la escritura
 
     // IO
     OP_STDIN_REQUEST,

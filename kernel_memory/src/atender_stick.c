@@ -17,7 +17,7 @@ void *atender_stick(void *arg)
         if (paquete == NULL)
         {
             // Un stick se dio de baja
-            eliminar_stick_por_fd(sticks_conectados, fd);
+            eliminar_stick_por_fd(tabla_de_sticks, fd);
 
             // Informar Scheduler
             if (fd_scheduler < 0)
@@ -46,7 +46,7 @@ void *atender_stick(void *arg)
 
             memcpy(&tamanio_memoria, paquete->buffer->stream, sizeof(uint32_t));
 
-            agregar_stick(sticks_conectados, ip, puerto, tamanio_memoria, fd);
+            agregar_stick(tabla_de_sticks, ip, puerto, tamanio_memoria, fd);
             enviar_ok_memoria(fd);
 
             // Informar Scheduler
@@ -61,7 +61,7 @@ void *atender_stick(void *arg)
                 abort();
             }
 
-            calcular_memoria_total(sticks_conectados, memoria_total);
+            calcular_memoria_total(tabla_de_sticks, memoria_total);
 
             wait_fd_scheduler();
 

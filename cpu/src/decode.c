@@ -14,41 +14,38 @@ static uint32_t tamano_por_registro(const char *nombre)
     return 4;
 }
 
-// Analiza la instrucción decodificada y, si es de memoria, extrae dir_logica
-// y tamano_operacion para que la MMU pueda traducir antes del execute.
+// Marca si la instrucción accede a memoria. La dirección lógica NO se calcula acá:
+// vive en un registro (SI/DI) que se lee del PCB en runtime dentro de execute.
 static void analizar_traduccion(t_instruccion_decodificada *inst)
 {
     inst->requiere_traduccion = false;
-    inst->dir_logica = 0;
     inst->tamano_operacion = 0;
 
-    if (inst->argumentos == NULL)
+    if (inst->argumentos == NULL || inst->cantidad_argumentos < 1)
         return;
 
     switch (inst->tipo)
     {
     case INST_MOV_IN:
-        // MOV_IN <reg_destino> <dir_logica>
-        if (inst->cantidad_argumentos >= 2)
-        {
-            inst->requiere_traduccion = true;
-            inst->dir_logica = (uint32_t)strtoul(inst->argumentos[1], NULL, 10);
-            inst->tamano_operacion = tamano_por_registro(inst->argumentos[0]);
-        }
+        // MOV_IN <reg_datos>: lee de la dir. lógica de SI, guarda en <reg_datos>.
+        // El tamaño de la operación es el tamaño del registro de datos.
+        inst->requiere_traduccion = true;
+        inst->tamano_operacion = tamano_por_registro(inst->argumentos[0]);
         break;
 
     case INST_MOV_OUT:
-        // MOV_OUT <dir_logica> <reg_origen>
-        if (inst->cantidad_argumentos >= 2)
-        {
-            inst->requiere_traduccion = true;
-            inst->dir_logica = (uint32_t)strtoul(inst->argumentos[0], NULL, 10);
-            inst->tamano_operacion = tamano_por_registro(inst->argumentos[1]);
-        }
+        // MOV_OUT <reg_datos>: escribe el valor de <reg_datos> en la dir. lógica de DI.
+        inst->requiere_traduccion = true;
+        inst->tamano_operacion = tamano_por_registro(inst->argumentos[0]);
         break;
 
-    // TODO: INST_COPY_MEM tiene DOS direcciones lógicas (origen y destino).
-    // Fuera de scope de esta iteración.
+    case INST_COPY_MEM:
+        // COPY_MEM <reg_tamano>: copia de la dir. de SI a la de DI, tantos bytes como
+        // el VALOR del registro <reg_tamano>. El tamaño se resuelve en runtime.
+        inst->requiere_traduccion = true;
+        inst->tamano_operacion = 0;
+        break;
+
     default:
         break;
     }
@@ -75,7 +72,6 @@ t_instruccion_decodificada decode(char *instruccion)
     resultado.argumentos = NULL;
     resultado.cantidad_argumentos = 0;
     resultado.requiere_traduccion = false;
-    resultado.dir_logica = 0;
     resultado.tamano_operacion = 0;
 
     if (instruccion == NULL)

@@ -13,10 +13,12 @@ typedef struct
     char **argumentos;       // Lista de argumentos aun en formato string ["AX", "BX"]
     int cantidad_argumentos; // Cantidad de argumentos, osea tamaño de la lista
 
-    // Metadatos de traducción de dirección lógica → física (para MOV_IN, MOV_OUT)
-    bool requiere_traduccion;  // true si la instrucción usa una dir. lógica
-    uint32_t dir_logica;       // dir. lógica ya parseada (solo si requiere_traduccion)
-    uint32_t tamano_operacion; // bytes involucrados (1 u 4 según el registro)
+    // Metadatos de acceso a memoria (MOV_IN, MOV_OUT, COPY_MEM).
+    // La dirección lógica NO se guarda acá: vive en un registro (SI/DI) y se lee
+    // del PCB en runtime, por eso decode no la puede pre-calcular.
+    bool requiere_traduccion;  // true para MOV_IN, MOV_OUT, COPY_MEM
+    uint32_t tamano_operacion; // MOV_IN/OUT: tamaño del registro de datos (1 u 4).
+                               // COPY_MEM: 0 (el tamaño es el valor de un registro, se lee en runtime).
 } t_instruccion_decodificada; // Esto lo hacemos para que execute no ande parseando strings, que le llegue limpia la instruccion.
 
 t_instruccion_decodificada decode(char *instruccion);
