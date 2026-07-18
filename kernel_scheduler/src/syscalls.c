@@ -148,6 +148,18 @@ static void redespachar_mismo_cpu(t_cpu_context *cpu, t_PCB *pcb)
         return;
     }
 
+    // Mientras se atendía la syscall pudo entrar a READY un proceso más prioritario
+    // (típicamente el que acaba de crear este mismo INIT_PROC). El desalojo por
+    // interrupción no lo cubre: la CPU estaba en CPU_EN_SYSCALL y la interrupción no
+    // tenía a quién ir. Se chequea acá, que es un punto sin carreras.
+    if (debe_ceder_por_prioridad(pcb))
+    {
+        log_info(logger, "## (%d) Cede la CPU: hay un proceso más prioritario en READY", pcb->PID);
+        cambiar_estado(pcb, LISTO);
+        liberar_cpu(cpu);
+        return;
+    }
+
     pthread_mutex_lock(&cpu->mutex);
     cpu->estado = CPU_EJECUTANDO;
     int fd_dispatch = cpu->fd_dispatch;

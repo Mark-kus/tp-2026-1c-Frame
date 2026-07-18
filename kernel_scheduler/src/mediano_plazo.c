@@ -153,6 +153,14 @@ void eliminar_timer_suspension(t_PCB *pcb)
     }
 }
 
+void intentar_desuspender_procesos(void)
+{
+    // TODO (Fase 7): recorrer SUSPENDIDO_LISTO ordenado por prioridad (y antigüedad a
+    // igual prioridad), preguntarle a Kernel Memory si cada uno entra sin compactar y
+    // pasar a READY los que entren.
+    log_debug(logger, "Se liberó memoria: todavía no está implementada la des-suspensión");
+}
+
 void bloquear_proceso(t_PCB *pcb)
 {
     if (pcb == NULL)

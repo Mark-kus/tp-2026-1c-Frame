@@ -181,6 +181,29 @@ void lanzar_chequeo_desalojo_cmn(t_PCB *pcb_entrante);
 void interrumpir_proceso_en_cpu(t_PCB *victima, t_motivo_interrupcion motivo);
 
 /**
+ * Descripción: Bajo CMN con desalojo habilitado, dice si hay algún proceso en READY
+ * más prioritario que `pcb`, o sea si `pcb` no debería seguir ocupando la CPU.
+ *
+ * Existe porque interrumpir_proceso_en_cpu() sólo alcanza a las CPUs que están
+ * ejecutando: si el desalojo se decide mientras la CPU está atendiendo una syscall
+ * de ese mismo proceso, la interrupción no encuentra a quién ir y se pierde. Antes
+ * de redespachar se vuelve a mirar la prioridad, que no depende de ninguna carrera.
+ *
+ * @param pcb Proceso que está por volver a la CPU.
+ * @return true si debe ceder la CPU en vez de seguir ejecutando.
+ */
+bool debe_ceder_por_prioridad(t_PCB *pcb);
+
+/**
+ * Descripción: Le manda la interrupción a todas las CPUs que están ejecutando y las
+ * marca con desalojo pendiente. No espera confirmación: quien la necesite usa
+ * esperar_desalojos() de pausa.h.
+ *
+ * @return Cuántas CPUs quedaron con desalojo pendiente.
+ */
+int interrumpir_todas_las_cpus(void);
+
+/**
  * Descripción: Convierte una representación textual de un algoritmo
  * de planificación a su valor enumerado correspondiente.
  *

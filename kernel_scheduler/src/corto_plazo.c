@@ -218,6 +218,67 @@ void interrumpir_proceso_en_cpu(t_PCB *victima, t_motivo_interrupcion motivo)
     enviar_interupcion_a_proceso(fd_interrupt, victima->PID, motivo);
 }
 
+int interrumpir_todas_las_cpus(void)
+{
+    int interrumpidas = 0;
+
+    pthread_mutex_lock(&mutex_listado_cpus);
+
+    for (int i = 0; i < list_size(listado_cpus); i++)
+    {
+        t_cpu_context *cpu = list_get(listado_cpus, i);
+
+        pthread_mutex_lock(&cpu->mutex);
+        // Sólo las que están ejecutando instrucciones. Una CPU en CPU_EN_SYSCALL no
+        // está tocando memoria: está esperando que el Scheduler le conteste.
+        bool desalojar = cpu->estado == CPU_EJECUTANDO && cpu->pcb != NULL;
+        uint32_t pid = desalojar ? cpu->pcb->PID : 0;
+        int fd_interrupt = cpu->fd_interrupt;
+        if (desalojar)
+        {
+            cpu->desalojo_pendiente = true;
+            cpu->motivo_interrupcion = INT_COMPACTACION;
+            interrumpidas++;
+        }
+        pthread_mutex_unlock(&cpu->mutex);
+
+        // El envío va fuera de cpu->mutex: es I/O y no hace falta el lock.
+        if (desalojar)
+            enviar_interupcion_a_proceso(fd_interrupt, pid, INT_COMPACTACION);
+    }
+
+    pthread_mutex_unlock(&mutex_listado_cpus);
+
+    return interrumpidas;
+}
+
+bool debe_ceder_por_prioridad(t_PCB *pcb)
+{
+    if (pcb == NULL || planificador == NULL ||
+        planificador->algoritmo_actual != CMN ||
+        !planificador->configuracion_algoritmo.cmn.desalojo_habilitado)
+        return false;
+
+    bool ceder = false;
+
+    bloquear_listado_procesos();
+
+    t_list *listos = obtener_lista_por_estado(LISTO);
+    for (int i = 0; i < list_size(listos); i++)
+    {
+        t_PCB *candidato = list_get(listos, i);
+        if (candidato != NULL && candidato->prioridad_heredada < pcb->prioridad_heredada)
+        {
+            ceder = true;
+            break;
+        }
+    }
+
+    desbloquear_listado_procesos();
+
+    return ceder;
+}
+
 static void *hilo_desalojo_cmn(void *arg)
 {
     t_PCB *pcb_entrante = arg;

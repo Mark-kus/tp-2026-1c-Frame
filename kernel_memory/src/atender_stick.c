@@ -19,19 +19,22 @@ void *atender_stick(void *arg)
             // Un stick se dio de baja
             eliminar_stick_por_fd(tabla_de_sticks, fd);
 
-            // Informar Scheduler
-            if (fd_scheduler < 0)
-            {
-                abort();
-            }
-
             wait_fd_scheduler();
 
-            // Se manda el fd del stick caido como payload: ademas de darle algo util
-            // que loguear al BSOD del Scheduler, evita mandar un paquete de tamaño 0.
-            uint32_t *fd_caido = malloc(sizeof(uint32_t));
-            *fd_caido = (uint32_t)fd;
-            enviar_y_eliminar_paquete(fd_scheduler, OP_INFORMAR_CORRUPCION, fd_caido, sizeof(uint32_t));
+            // Que el Scheduler todavia no este conectado no justifica matar a Kernel
+            // Memory: se loguea y se sigue. Antes esto era un abort().
+            if (fd_scheduler < 0)
+            {
+                log_warning(logger, "Se cayó un stick pero el Scheduler no está conectado; no se informa la corrupción");
+            }
+            else
+            {
+                // Se manda el fd del stick caido como payload: ademas de darle algo util
+                // que loguear al BSOD del Scheduler, evita mandar un paquete de tamaño 0.
+                uint32_t *fd_caido = malloc(sizeof(uint32_t));
+                *fd_caido = (uint32_t)fd;
+                enviar_y_eliminar_paquete(fd_scheduler, OP_INFORMAR_CORRUPCION, fd_caido, sizeof(uint32_t));
+            }
 
             signal_fd_scheduler();
             break;
@@ -53,12 +56,6 @@ void *atender_stick(void *arg)
             agregar_stick(tabla_de_sticks, ip, puerto, tamanio_memoria, fd);
             enviar_ok_memoria(fd);
 
-            // Informar Scheduler
-            if (fd_scheduler < 0)
-            {
-                abort();
-            }
-
             uint32_t *memoria_total = malloc(sizeof(uint32_t));
             if (memoria_total == NULL)
             {
@@ -69,11 +66,23 @@ void *atender_stick(void *arg)
 
             wait_fd_scheduler();
 
-            enviar_y_eliminar_paquete(
-                fd_scheduler,
-                OP_INFORMAR_TAMANIO,
-                memoria_total,
-                sizeof(uint32_t));
+            // Un stick puede registrarse antes de que el Scheduler levante: en un TP
+            // sobre memoria hot-plug ese orden no se puede exigir. Antes esto abortaba
+            // Kernel Memory entero.
+            if (fd_scheduler < 0)
+            {
+                log_warning(logger, "Stick registrado (memoria total %u) pero el Scheduler no está conectado todavía",
+                            *memoria_total);
+                free(memoria_total);
+            }
+            else
+            {
+                enviar_y_eliminar_paquete(
+                    fd_scheduler,
+                    OP_INFORMAR_TAMANIO,
+                    memoria_total,
+                    sizeof(uint32_t));
+            }
 
             signal_fd_scheduler();
 

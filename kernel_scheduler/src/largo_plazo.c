@@ -74,6 +74,56 @@ void pasar_nuevo_a_listo(t_PCB *pcb)
     }
 }
 
+void manejar_bsod(uint32_t fd_stick_caido)
+{
+    log_error(logger, "## BSOD - Se detectó corrupción de memoria (stick fd=%u). Finalizando todos los procesos.",
+              fd_stick_caido);
+
+    // Que no se despache nada mas mientras se desarma todo.
+    pausar_planificacion();
+
+    // Se interrumpen todas las CPUs sin esperar confirmacion: la memoria esta corrupta,
+    // no tiene sentido bloquearse esperando a CPUs que probablemente tampoco puedan
+    // avanzar.
+    interrumpir_todas_las_cpus();
+
+    // Snapshot bajo lock y liberacion del lock antes de tocar los PCBs: cambiar_estado()
+    // vuelve a tomar el mismo mutex, asi que hacerlo adentro seria un deadlock.
+    t_estado_proceso estados[] = {NUEVO, LISTO, EJECUTANDO, BLOQUEADO,
+                                  SUSPENDIDO_LISTO, SUSPENDIDO_BLOQUEADO};
+    t_list *a_finalizar = list_create();
+
+    bloquear_listado_procesos();
+    for (size_t i = 0; i < sizeof(estados) / sizeof(estados[0]); i++)
+    {
+        t_list *lista = obtener_lista_por_estado(estados[i]);
+        for (int j = 0; j < list_size(lista); j++)
+            list_add(a_finalizar, list_get(lista, j));
+    }
+    desbloquear_listado_procesos();
+
+    for (int i = 0; i < list_size(a_finalizar); i++)
+    {
+        t_PCB *pcb = list_get(a_finalizar, i);
+
+        eliminar_timer_suspension(pcb);
+        cambiar_estado(pcb, TERMINADO);
+
+        // A diferencia de finalizar_proceso(), NO se le avisa a Kernel Memory: la
+        // memoria esta corrupta y pedirle que libere no tiene sentido (y probablemente
+        // se cuelgue esperando respuesta).
+        log_info(logger, "## (%d) finalizó su ejecución con motivo de BSOD", pcb->PID);
+    }
+
+    int cantidad_finalizados = list_size(a_finalizar);
+    list_destroy(a_finalizar);
+
+    log_error(logger, "## BSOD - Se finalizaron %d procesos. El módulo termina.", cantidad_finalizados);
+
+    log_destroy(logger);
+    exit(EXIT_FAILURE);
+}
+
 void finalizar_proceso(t_PCB *pcb, const char *motivo)
 {
     if (pcb == NULL)

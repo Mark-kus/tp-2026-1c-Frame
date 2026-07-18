@@ -27,4 +27,10 @@ void bloquear_proceso(t_PCB *pcb);
 // Registrar que un proceso salió de BLOCK y volvió a READY o SUSP. READY
 void desbloquear_proceso(t_PCB *pcb);
 
+/**
+ * Se llama cada vez que se libera memoria (terminó un proceso, se conectó un stick,
+ * terminó una compactación): recorre los suspendidos y pasa a READY los que entren.
+ */
+void intentar_desuspender_procesos(void);
+
 #endif // MEDIANO_PLAZO_H_

@@ -1,5 +1,33 @@
 #include "atender_scheduler.h"
 
+// Hilo de la conexion de eventos. No lee pedidos: sólo mantiene el socket abierto
+// (fd_scheduler lo usan atender_stick y compania para notificar) y detecta la caida.
+void *atender_scheduler_eventos(void *fd_conexion_ptr)
+{
+    int fd_conexion = *((int *)fd_conexion_ptr);
+    free(fd_conexion_ptr);
+
+    // Se queda bloqueado hasta que el Scheduler cierre: por este canal el Scheduler
+    // no manda nada, solo recibe.
+    t_paquete *paquete;
+    while ((paquete = recibir_paquete_socket(fd_conexion)) != NULL)
+    {
+        log_warning(logger, "El Scheduler mandó un paquete por el canal de eventos (opcode %d); se ignora",
+                    paquete->codigo_operacion);
+        eliminar_paquete(paquete);
+    }
+
+    log_warning(logger, "Se cerró el canal de eventos con el Scheduler");
+
+    wait_fd_scheduler();
+    if (fd_scheduler == fd_conexion)
+        fd_scheduler = -1;
+    signal_fd_scheduler();
+
+    close(fd_conexion);
+    return NULL;
+}
+
 void *atender_scheduler(void *fd_conexion_ptr)
 {
     int fd_conexion = *((int *)fd_conexion_ptr);

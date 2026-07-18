@@ -163,6 +163,35 @@ int main(int argc, char *argv[])
     }
     pthread_detach(hilo_memoria);
 
+    // Segunda conexión con Kernel Memory, sólo para los avisos que manda por iniciativa
+    // propia. Van por acá y no por la conexión de pedidos porque, compartiendo socket,
+    // un aviso se lee como si fuera la respuesta al pedido en curso.
+    int conexion_eventos = crear_conexion(ip_kernel_memory, port_kernel_memory);
+    if (conexion_eventos == -1)
+    {
+        log_error(logger, "No se pudo abrir el canal de eventos con Kernel Memory");
+        config_destroy(config);
+        log_destroy(logger);
+        abort();
+    }
+
+    int *fd_eventos = malloc(sizeof(int));
+    if (fd_eventos == NULL)
+    {
+        close(conexion_eventos);
+        abort();
+    }
+    *fd_eventos = conexion_eventos;
+
+    pthread_t hilo_eventos_memoria;
+    if (pthread_create(&hilo_eventos_memoria, NULL, escuchar_eventos_memoria, (void *)fd_eventos) != 0)
+    {
+        free(fd_eventos);
+        close(conexion_eventos);
+        abort();
+    }
+    pthread_detach(hilo_eventos_memoria);
+
     // Iniciamos servidor
     int server_fd = iniciar_servidor(port_kernel_scheduler);
     if (server_fd == -1)

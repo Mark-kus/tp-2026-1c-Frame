@@ -42,4 +42,15 @@ bool admitir_proceso(t_PCB *pcb);
  */
 void finalizar_proceso(t_PCB *pcb, const char *motivo);
 
+/**
+ * Pantallazo azul: Kernel Memory avisó que la memoria se corrompió (se cayó un stick).
+ * Finaliza TODOS los procesos con motivo BSOD y termina el módulo. No le avisa a Kernel
+ * Memory de las finalizaciones: la memoria ya no es confiable.
+ *
+ * No retorna.
+ *
+ * @param fd_stick_caido fd del stick que se cayó, sólo para el log.
+ */
+void manejar_bsod(uint32_t fd_stick_caido);
+
 #endif // LARGO_PLAZO_H_

@@ -182,6 +182,14 @@ typedef enum
     ROLE_IO_STDIN,
     ROLE_IO_STDOUT,
     ROLE_IO_SLEEP,
+
+    // Se agrega AL FINAL por el mismo motivo que los op_codes: el rol viaja por el
+    // handshake, y meterlo en el medio correria la numeracion de los que le siguen.
+    //
+    // Segunda conexion del Scheduler contra Kernel Memory, dedicada a los avisos que KM
+    // manda por iniciativa propia (tamaño de memoria, corrupcion). Tenerlos en su propia
+    // conexion evita que un aviso se cuele como respuesta a un pedido.
+    ROLE_KERNEL_SCHEDULER_EVENTOS,
 } role_code;
 
 /**

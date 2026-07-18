@@ -34,32 +34,6 @@ void km_cliente_esperar_listo(void)
     pthread_mutex_unlock(&mutex_listo);
 }
 
-// Avisos que Kernel Memory manda por iniciativa propia, no como respuesta a un pedido.
-static void manejar_evento_km(t_paquete *paquete)
-{
-    switch (paquete->codigo_operacion)
-    {
-    case OP_INFORMAR_TAMANIO:
-    {
-        uint32_t memoria_total = 0;
-        if (paquete->buffer->size >= sizeof(uint32_t))
-            memcpy(&memoria_total, paquete->buffer->stream, sizeof(uint32_t));
-
-        log_info(logger, "## Kernel Memory informó memoria total: %u bytes", memoria_total);
-        // TODO (Fase 7): hay memoria nueva, intentar des-suspender procesos.
-        break;
-    }
-
-    case OP_INFORMAR_CORRUPCION:
-        log_error(logger, "## Kernel Memory informó corrupción de memoria");
-        // TODO (Fase 6): disparar el BSOD.
-        break;
-
-    default:
-        break;
-    }
-}
-
 // Convierte un t_paquete recibido en la respuesta que devolvemos al llamador,
 // quedandose con el stream para no copiarlo.
 static t_respuesta_km *armar_respuesta(t_paquete *paquete)
@@ -122,15 +96,14 @@ t_respuesta_km *km_solicitar(op_code codigo, void *stream, uint32_t size)
             continue;
         }
 
-        // KM manda estos avisos sin que se los pidan (se conecto un stick, se cayo un
-        // stick) por este mismo socket, asi que pueden aparecer justo en el medio de
-        // un pedido. Si los tomaramos como respuesta, el pedido fallaria por un
-        // paquete que no tenia nada que ver.
-        // TODO (Fase 6): mover estos avisos a una conexion dedicada a eventos.
+        // Red de seguridad: estos avisos ahora van por la conexion de eventos, asi que
+        // por aca no deberian llegar. Si llegan, se ignoran en vez de tomarlos como la
+        // respuesta al pedido en curso, que era el bug original.
         if (paquete->codigo_operacion == OP_INFORMAR_TAMANIO ||
             paquete->codigo_operacion == OP_INFORMAR_CORRUPCION)
         {
-            manejar_evento_km(paquete);
+            log_warning(logger, "Llegó un aviso (opcode %d) por la conexión de pedidos; se ignora",
+                        paquete->codigo_operacion);
             eliminar_paquete(paquete);
             continue;
         }
