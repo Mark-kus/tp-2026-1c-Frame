@@ -29,7 +29,7 @@ t_planificador inicializar_planificador(t_config *config)
 }
 
 // Arma el paquete con el PID de pcb, lo envia por fd_conexion_cpu con el opcode indicado
-// y devuelve la respuesta cruda de la CPU (sin validar). NULL si no se pudo ni enviar.
+// y devuelve la respuesta de la CPU (sin validar). retorna NULL si no se pudo ni enviar.
 static t_paquete *enviar_pid_y_recibir_respuesta(int fd_conexion_cpu, t_PCB *pcb, op_code opcode_envio)
 {
     uint32_t size = sizeof(uint32_t);
@@ -50,7 +50,7 @@ static t_paquete *enviar_pid_y_recibir_respuesta(int fd_conexion_cpu, t_PCB *pcb
 
 // Valida que la respuesta exista, tenga el tamaño esperado y que el PID coincida con el
 // del pcb. No valida el opcode: lo usan tanto quienes esperan un opcode fijo como quienes
-// aceptan varios (loop_escuchar_cpu).
+// aceptan varios.
 static bool validar_tamano_y_pid(t_paquete *respuesta, t_PCB *pcb)
 {
     if (respuesta == NULL)
@@ -104,8 +104,8 @@ void enviar_proceso_a_ejecutar(int fd_conexion_cpu, t_PCB *pcb)
 
     eliminar_paquete(respuesta);
 
-    // pcb ya fue sacado de LISTO por el caller (tomar_proximo_listo()); solo falta
-    // insertarlo en EJECUTANDO, por eso se usa mover_a_estado() y no cambiar_estado().
+    // pcb ya fue sacado de LISTO por tomar_proximo_listo() solo falta
+    // insertarlo en EJECUTANDO, por eso se usa mover_a_estado() 
     mover_a_estado(pcb, EJECUTANDO);
 }
 
@@ -161,7 +161,6 @@ void desalojar_proceso(t_PCB *pcb_entrante)
         "## (%d) Prioridad: %d - Desalojado por cola más prioritaria por el proceso %d con prioridad %d",
         victima->PID, victima->prioridad_heredada, pcb_entrante->PID, pcb_entrante->prioridad_heredada);
 
-    // Actualiza el estado local (EJECUTANDO -> LISTO) usando las funciones de estado_procesos.c.
     cambiar_estado(victima, LISTO);
 
     // Todavia falta avisarle a la CPU fisica que deje de ejecutar a la victima (ver TODO).
@@ -210,8 +209,6 @@ t_PCB *monitor_enviar_a_cpu(int fd_conexion_cpu)
     if (pcb_a_enviar->estado != EJECUTANDO)
     {
         log_error(logger, "Error: El proceso no pasó a estado EJECUTANDO después de enviarlo a la CPU");
-        // pcb_a_enviar->estado sigue en LISTO (tomar_proximo_listo() no lo toca), asi
-        // que alcanza con reinsertarlo; el orden (FIFO/RR/CMN) lo decide agregar_proceso_a_estado().
         agregar_proceso_a_estado(LISTO, pcb_a_enviar);
     }
 

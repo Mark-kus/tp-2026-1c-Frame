@@ -1,13 +1,8 @@
 #include "estado_procesos.h"
 
-#include <commons/log.h>
-#include <pthread.h>
-#include "corto_plazo.h"
-
-// Protege todas las lecturas/escrituras sobre listado_procesos. Se toma y libera
-// dentro de cada funcion publica (no se mantiene tomado durante I/O de red), para
-// que el despacho a distintas CPUs pueda seguir siendo concurrente.
+// Protege todas las lecturas/escrituras sobre listado_procesos. 
 static pthread_mutex_t mutex_listado_procesos = PTHREAD_MUTEX_INITIALIZER;
+t_listado_procesos listado_procesos = {0};
 
 t_list *obtener_lista_por_estado(t_estado_proceso estado)
 {
@@ -31,8 +26,6 @@ t_list *obtener_lista_por_estado(t_estado_proceso estado)
         return NULL;
     }
 }
-
-t_listado_procesos listado_procesos = {0};
 
 void listado_procesos_init(void)
 {
@@ -99,9 +92,7 @@ int agregar_proceso_a_estado(t_estado_proceso estado, t_PCB *pcb)
     log_mutex_liberado(pcb->PID, "mutex_listado_procesos");
     pthread_mutex_unlock(&mutex_listado_procesos);
 
-    // Cada vez que un proceso entra a LISTO puede ser candidato a desalojar por cola
-    // mas prioritaria. El chequeo corre en su propio hilo (ver lanzar_chequeo_desalojo_cmn)
-    // y es un no-op inmediato si el algoritmo activo no es CMN.
+    // Cada vez que un proceso entra a LISTO puede ser candidato a desalojar
     if (estado == LISTO)
         lanzar_chequeo_desalojo_cmn(pcb);
 
@@ -142,8 +133,6 @@ t_PCB *tomar_proximo_listo(void)
         return NULL;
 
     pthread_mutex_lock(&mutex_listado_procesos);
-    // El PID recien se conoce una vez removido el primero de la lista, por eso el
-    // log de "toma"/"libera" queda pegado a la remoción en vez de rodear todo el lock.
     t_PCB *pcb = list_is_empty(lista_listos) ? NULL : list_remove(lista_listos, 0);
     if (pcb != NULL)
     {
@@ -155,14 +144,7 @@ t_PCB *tomar_proximo_listo(void)
     return pcb;
 }
 
-/*
-* Cambia el estado de un proceso, quitándolo de la lista del estado anterior, agregándolo a la lista del nuevo estado y modificando el campo estado del PCB.
-* Si no se pudo quitar el proceso de la lista del estado anterior, no se hace ningún cambio. Si no se pudo agregar el proceso a la lista del nuevo estado,
-* se vuelve a agregar el proceso a la lista del estado anterior.
-* @param pcb: puntero al proceso cuyo estado se quiere cambiar
-* @param nuevo_estado: enum del estado al que se quiere cambiar el proceso
-* @return 0 si se pudo cambiar el estado, -1 si hubo un error
-*/
+
 int cambiar_estado(t_PCB *pcb, t_estado_proceso nuevo_estado)
 {
     if (pcb == NULL)
@@ -184,8 +166,6 @@ int cambiar_estado(t_PCB *pcb, t_estado_proceso nuevo_estado)
     return 0;
 }
 
-// Para usar cuando el pcb ya fue removido de su lista anterior por el caller
-// (tomar_proximo_listo()); solo hace falta insertarlo en el nuevo estado.
 int mover_a_estado(t_PCB *pcb, t_estado_proceso nuevo_estado)
 {
     if (pcb == NULL)
