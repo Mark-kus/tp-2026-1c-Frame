@@ -126,9 +126,9 @@ int main(int argc, char *argv[])
         case ROLE_KERNEL_SCHEDULER:
             log_info(logger, "Cliente conectado: Scheduler");
 
-            void wait_fd_scheduler();
+            wait_fd_scheduler();
             fd_scheduler = *fd_conexion_ptr;
-            void signal_fd_scheduler();
+            signal_fd_scheduler();
 
             handler = atender_scheduler;
             thread_args = fd_conexion_ptr;

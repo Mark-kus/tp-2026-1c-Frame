@@ -27,7 +27,11 @@ void *atender_stick(void *arg)
 
             wait_fd_scheduler();
 
-            enviar_y_eliminar_paquete(fd_scheduler, OP_INFORMAR_CORRUPCION, NULL, 0);
+            // Se manda el fd del stick caido como payload: ademas de darle algo util
+            // que loguear al BSOD del Scheduler, evita mandar un paquete de tamaño 0.
+            uint32_t *fd_caido = malloc(sizeof(uint32_t));
+            *fd_caido = (uint32_t)fd;
+            enviar_y_eliminar_paquete(fd_scheduler, OP_INFORMAR_CORRUPCION, fd_caido, sizeof(uint32_t));
 
             signal_fd_scheduler();
             break;

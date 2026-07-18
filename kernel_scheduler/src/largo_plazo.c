@@ -57,3 +57,21 @@ void pasar_nuevo_a_listo(t_PCB *pcb)
         log_error(logger, "No se pudo pasar el proceso %d de NEW a READY", pcb->PID);
     }
 }
+
+bool admitir_proceso(t_PCB *pcb)
+{
+    if (pcb == NULL)
+        return false;
+
+    // Sin este aviso Kernel Memory no tiene el pseudocodigo del proceso, y todos
+    // los fetch de la CPU le van a devolver instrucciones vacias.
+    if (!km_crear_proceso(pcb->PID, pcb->prioridad_original, pcb->path_instrucciones))
+    {
+        log_error(logger, "Kernel Memory rechazó la creación del proceso %d", pcb->PID);
+        cambiar_estado(pcb, TERMINADO);
+        return false;
+    }
+
+    pasar_nuevo_a_listo(pcb);
+    return true;
+}

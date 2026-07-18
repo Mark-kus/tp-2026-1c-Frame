@@ -1,0 +1,65 @@
+#ifndef KM_CLIENTE_H
+#define KM_CLIENTE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <pthread.h>
+#include <commons/log.h>
+#include <mensajes.h>
+#include <structs.h>
+
+extern t_log *logger;
+
+/**
+ * Respuesta de Kernel Memory a un pedido. `stream` puede ser NULL si la respuesta
+ * no traia payload util. Se libera con destruir_respuesta_km().
+ */
+typedef struct
+{
+    op_code codigo;
+    void *stream;
+    uint32_t size;
+} t_respuesta_km;
+
+void destruir_respuesta_km(t_respuesta_km *respuesta);
+
+/**
+ * Guarda el fd de la conexion de pedidos contra Kernel Memory y habilita km_solicitar().
+ * La llama conectar_sock() apenas termina el handshake.
+ */
+void km_cliente_init(int fd);
+
+/**
+ * Bloquea hasta que km_cliente_init() haya corrido. Sirve para que nadie mande
+ * pedidos (ni se cree el proceso inicial) antes de que la conexion exista.
+ */
+void km_cliente_esperar_listo(void);
+
+/**
+ * Punto unico de salida hacia Kernel Memory. Serializa los pedidos con un mutex
+ * (KM atiende esta conexion con un solo hilo, de a un pedido por vez) y resuelve
+ * el caso de OP_INFORMAR_COMPACTACION: si KM lo manda en el medio de un pedido,
+ * se desalojan todas las CPUs, se le responde OP_OK y se sigue esperando la
+ * respuesta final del pedido original.
+ *
+ * Toma posesion de `stream` (lo libera siempre, incluso si falla el envio).
+ * Devuelve NULL si se cayo la conexion.
+ */
+t_respuesta_km *km_solicitar(op_code codigo, void *stream, uint32_t size);
+
+// ---------------------------------------------------------------------------
+// Wrappers tipados
+// ---------------------------------------------------------------------------
+
+/** Le avisa a KM que existe un proceso nuevo y cual es su pseudocodigo. */
+bool km_crear_proceso(uint32_t pid, uint32_t prioridad, const char *path);
+
+/** Libera en KM todo lo que ocupa el proceso (segmentos, instrucciones, contexto). */
+bool km_finalizar_proceso(uint32_t pid);
+
+bool km_crear_segmento(uint32_t pid, uint32_t sid, uint32_t tamanio);
+bool km_eliminar_segmento(uint32_t pid, uint32_t sid);
+
+#endif

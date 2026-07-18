@@ -4,8 +4,10 @@
 // Incluir aquí todas las dependencias que usa el módulo
 #include "main.h"
 #include "estado_procesos.h"
+#include "km_cliente.h"
 #include "structs.h"
 #include <commons/log.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -14,5 +16,12 @@ t_PCB *crear_proceso(uint32_t pid, uint32_t prioridad_original, const char *path
 
 // Ingresa un proceso desde NEW a READY y lo agrega a la cola de READY
 void pasar_nuevo_a_listo(t_PCB *pcb);
+
+/**
+ * Le pide a Kernel Memory que registre el proceso (con su pseudocodigo) y, si acepta,
+ * lo pasa de NEW a READY. Si KM lo rechaza el proceso termina sin haber ejecutado.
+ * Devuelve true si el proceso quedo en READY.
+ */
+bool admitir_proceso(t_PCB *pcb);
 
 #endif // LARGO_PLAZO_H_

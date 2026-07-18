@@ -14,9 +14,13 @@ void *conectar_sock(void *fd_sock_ptr)
         return NULL;
     }
 
-    // Handshake OK — la conexión queda abierta.
-    // kernel_memory la usa para mandarnos OP_INFORMAR_TAMANIO cuando un stick se registra.
-    // TODO: agregar loop de escucha para procesar mensajes de KM.
+    // Handshake OK: a partir de acá km_solicitar() puede usar esta conexión, y
+    // quien esté esperando en km_cliente_esperar_listo() se destraba.
+    km_cliente_init(fd_sock);
+
+    // TODO (Fase 6): kernel_memory manda OP_INFORMAR_TAMANIO / OP_INFORMAR_CORRUPCION
+    // sin que se los pidan. Van a ir por una segunda conexión dedicada a eventos,
+    // para no mezclarlos con las respuestas de los pedidos que se leen acá.
     free(fd_sock_ptr);
     return NULL;
 }

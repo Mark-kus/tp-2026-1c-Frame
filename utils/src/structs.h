@@ -148,7 +148,23 @@ typedef enum
     OP_STDOUT_REQUEST,
     OP_STDOUT_END,
     OP_SLEEP_REQUEST,
-    OP_SLEEP_END
+    OP_SLEEP_END,
+
+    // ---------------------------------------------------------------------------
+    // Se agregan siempre AL FINAL: los valores del enum viajan por socket, y meter
+    // uno en el medio correria la numeracion de todos los que le siguen, rompiendo
+    // la compatibilidad con cualquier modulo que no se haya recompilado.
+    // ---------------------------------------------------------------------------
+
+    // SCHEDULER -> KERNEL MEMORY (ciclo de vida del proceso)
+    OP_CREAR_PROCESO,      // [PID][prioridad][largo_path][path] -> OP_OK / OP_ERROR
+    OP_FINALIZAR_PROCESO,  // [PID] -> OP_OK
+    OP_SUSPENDER_PROCESO,  // [PID] -> OP_OK [bytes_liberados] / OP_ERROR
+    OP_DESUSPENDER_PROCESO, // [PID] -> OP_OK / OP_ERROR (no entra en memoria)
+    OP_CONSULTAR_ESPACIO,  // [PID] -> OP_OK [entra_sin_compactar][bytes_req][mayor_hueco]
+
+    // CPU -> SCHEDULER
+    OP_IDENTIFICAR_CPU     // [largo_id][id]: aparea el socket de dispatch con el de interrupciones
 } op_code;
 
 /**

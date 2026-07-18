@@ -130,15 +130,21 @@ int main(int argc, char *argv[])
 
     listado_procesos_init();
 
+    // El handshake con Kernel Memory corre en un hilo aparte: hay que esperarlo,
+    // porque admitir el proceso implica avisarle a KM y todavía puede no existir
+    // la conexión.
+    km_cliente_esperar_listo();
+
     t_PCB *pcb0 = crear_proceso(0, 0, path_proceso_inicial);
     if (pcb0 == NULL)
     {
         log_error(logger, "No se pudo crear PCB0");
         abort();
     }
-    else
+    else if (!admitir_proceso(pcb0))
     {
-        pasar_nuevo_a_listo(pcb0);
+        log_error(logger, "No se pudo admitir el proceso inicial (PID 0)");
+        abort();
     }
 
     // Servidor de interrupciones — stub: acepta conexión y la mantiene abierta
