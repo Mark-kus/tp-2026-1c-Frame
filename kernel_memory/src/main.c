@@ -68,6 +68,7 @@ int main(int argc, char *argv[])
     tabla_de_segmentos = inicializar_tabla_segmentos();
     inicializar_tabla_segmentos();
     gestor_swap_init();
+    gestor_suspension_init();
 
     char *puerto_escucha = config_get_required(config, "PORT_KERNEL_MEMORY");
     int fd_escucha = iniciar_servidor(puerto_escucha);

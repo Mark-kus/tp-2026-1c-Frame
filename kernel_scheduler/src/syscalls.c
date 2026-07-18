@@ -321,7 +321,10 @@ void atender_syscall(t_cpu_context *cpu, t_PCB *pcb, t_solicitud_syscall *solici
         }
         else
         {
-            cambiar_estado(pcb, BLOQUEADO);
+            // Va por bloquear_proceso() y no por cambiar_estado() directo: además de la
+            // transición, arranca el timer de suspensión. Sin eso un proceso bloqueado
+            // nunca se suspende.
+            bloquear_proceso(pcb);
             liberar_cpu(cpu);
         }
         break;

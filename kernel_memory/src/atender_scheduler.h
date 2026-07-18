@@ -11,6 +11,7 @@
 #include "gestor_instrucciones.h"
 #include "gestor_segmentos.h"
 #include "gestor_sticks.h"
+#include "gestor_suspension.h"
 #include <commons/log.h>
 
 extern t_log *logger;

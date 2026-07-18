@@ -142,6 +142,7 @@ void finalizar_proceso(t_PCB *pcb, const char *motivo)
     km_finalizar_proceso(pcb->PID);
 
     // Liberó memoria, así que puede haber suspendidos que ahora entren.
+    intentar_desuspender_procesos();
     notificar_planificador();
 }
 

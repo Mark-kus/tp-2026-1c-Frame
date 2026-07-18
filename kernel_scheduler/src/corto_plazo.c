@@ -820,6 +820,11 @@ bool comparar_prioridad(void* a, void* b)
     t_PCB* pcb_a = (t_PCB*) a;
     t_PCB* pcb_b = (t_PCB*) b;
 
+    // OJO: el <= tiene que seguir siendo NO ESTRICTO. list_sort de commons es un merge
+    // sort que, ante un empate, deja primero al elemento de la mitad izquierda (o sea,
+    // al mas viejo) solo si el comparador devuelve true en el empate. Cambiarlo por <
+    // invierte los empates en silencio y rompe el desempate por antiguedad del que
+    // depende intentar_desuspender_procesos().
     return pcb_a->prioridad_heredada <= pcb_b->prioridad_heredada;
 }
 

@@ -40,6 +40,14 @@ void *atender_stick(void *arg)
             break;
         }
 
+        // Este hilo es el UNICO que lee el socket del stick. Si hay una operacion de
+        // memoria en curso (compactacion, suspension), la respuesta es para el hilo que
+        // la pidio: se la deposita y este hilo sigue leyendo. Sin esto, los dos hilos
+        // competian por el socket y este se quedaba con la respuesta del otro.
+        t_stick *stick_actual = buscar_stick_por_fd(tabla_de_sticks, fd);
+        if (stick_actual != NULL && depositar_respuesta_stick(stick_actual, paquete))
+            continue; // el paquete ahora es del que lo estaba esperando
+
         switch (paquete->codigo_operacion)
         {
         case OP_AGREGAR_STICK:

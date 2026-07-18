@@ -1,15 +1,21 @@
 #include "mediano_plazo.h"
+#include "km_cliente.h"
+#include "pausa.h"
+#include "corto_plazo.h"
 
 static uint32_t tiempo_suspension_ms = 0;
 static t_list *timers_suspension = NULL;
 static pthread_mutex_t mutex_timers_suspension = PTHREAD_MUTEX_INITIALIZER;
+
+// Garantiza un solo barrido de des-suspension a la vez. Es el lock mas exterior de
+// todos: nunca se toma teniendo otro.
+static pthread_mutex_t mutex_desuspension = PTHREAD_MUTEX_INITIALIZER;
 
 typedef struct
 {
     uint32_t pid;
     t_PCB *pcb;
     pthread_t timer;
-    bool cancelado;
 } t_timer_suspension;
 
 static t_timer_suspension *quitar_timer_de_lista_por_pid(uint32_t pid)
@@ -17,7 +23,6 @@ static t_timer_suspension *quitar_timer_de_lista_por_pid(uint32_t pid)
     t_timer_suspension *timer_encontrado = NULL;
 
     pthread_mutex_lock(&mutex_timers_suspension);
-    log_mutex_tomado(pid, "mutex_timers_suspension");
 
     if (timers_suspension != NULL)
     {
@@ -33,44 +38,49 @@ static t_timer_suspension *quitar_timer_de_lista_por_pid(uint32_t pid)
         }
     }
 
-    log_mutex_liberado(pid, "mutex_timers_suspension");
     pthread_mutex_unlock(&mutex_timers_suspension);
 
     return timer_encontrado;
 }
 
-static void liberar_timer_suspension(t_timer_suspension *timer_suspension)
-{
-    if (timer_suspension == NULL)
-        return;
-
-    quitar_timer_de_lista_por_pid(timer_suspension->pid);
-    free(timer_suspension);
-}
-
 static void *rutina_timer_suspension(void *arg)
 {
-    t_timer_suspension *timer_suspension = arg;
+    // Se copia el PID antes de dormir: al despertar, el registro puede haber sido
+    // liberado por eliminar_timer_suspension() y no se puede desreferenciar.
+    uint32_t pid = ((t_timer_suspension *)arg)->pid;
 
     usleep(tiempo_suspension_ms * 1000);
 
-    pthread_mutex_lock(&mutex_timers_suspension);
-    log_mutex_tomado(timer_suspension->pid, "mutex_timers_suspension");
-    bool cancelado = timer_suspension->cancelado;
-    log_mutex_liberado(timer_suspension->pid, "mutex_timers_suspension");
-    pthread_mutex_unlock(&mutex_timers_suspension);
+    // Propiedad por remocion: el que logra sacarlo de la lista es el dueño y el que lo
+    // libera. Si eliminar_timer_suspension() llego primero, esto devuelve NULL y no hay
+    // nada que hacer. Reemplaza al flag `cancelado`, que se leia despues de que el otro
+    // hilo ya podia haber liberado la struct.
+    t_timer_suspension *mio = quitar_timer_de_lista_por_pid(pid);
+    if (mio == NULL)
+        return NULL;
 
-    if (!cancelado)
+    t_PCB *pcb = mio->pcb;
+    free(mio);
+
+    if (pcb == NULL)
+        return NULL;
+
+    log_info(logger, "## (%d) Vencio el timer de suspension", pid);
+
+    // El pedido a Kernel Memory va SIN mutex_timers_suspension tomado: ese mutex es
+    // interior al de los pedidos a KM, y tomarlos al reves seria un deadlock.
+    if (!km_suspender_proceso(pid))
     {
-        log_info(logger, "## (%d) Vencio el timer de suspension", timer_suspension->pid);
-
-        if (timer_suspension->pcb != NULL && cambiar_estado(timer_suspension->pcb, SUSPENDIDO_BLOQUEADO) != 0)
-        {
-            log_error(logger, "No se pudo pasar el proceso %d a SUSP. BLOCK", timer_suspension->pid);
-        }
+        log_error(logger, "## (%d) Kernel Memory no pudo suspender el proceso", pid);
+        return NULL;
     }
 
-    liberar_timer_suspension(timer_suspension);
+    if (cambiar_estado(pcb, SUSPENDIDO_BLOQUEADO) != 0)
+        log_error(logger, "No se pudo pasar el proceso %d a SUSP. BLOCK", pid);
+
+    // Liberó memoria: puede haber otro suspendido que ahora entre.
+    intentar_desuspender_procesos();
+
     return NULL;
 }
 
@@ -106,19 +116,15 @@ void crear_timer_suspension(t_PCB *pcb)
 
     timer_suspension->pid = pcb->PID;
     timer_suspension->pcb = pcb;
-    timer_suspension->cancelado = false;
 
     pthread_mutex_lock(&mutex_timers_suspension);
-    log_mutex_tomado(pcb->PID, "mutex_timers_suspension");
     list_add(timers_suspension, timer_suspension);
-    log_mutex_liberado(pcb->PID, "mutex_timers_suspension");
     pthread_mutex_unlock(&mutex_timers_suspension);
 
     if (pthread_create(&timer_suspension->timer, NULL, rutina_timer_suspension, timer_suspension) != 0)
     {
         log_error(logger, "No se pudo crear el timer de suspension para el proceso %d", pcb->PID);
         pthread_mutex_lock(&mutex_timers_suspension);
-        log_mutex_tomado(pcb->PID, "mutex_timers_suspension");
         int cantidad = list_size(timers_suspension);
         for (int indice = 0; indice < cantidad; indice++)
         {
@@ -129,7 +135,6 @@ void crear_timer_suspension(t_PCB *pcb)
                 break;
             }
         }
-        log_mutex_liberado(pcb->PID, "mutex_timers_suspension");
         pthread_mutex_unlock(&mutex_timers_suspension);
         free(timer_suspension);
         return;
@@ -145,20 +150,61 @@ void eliminar_timer_suspension(t_PCB *pcb)
     if (pcb == NULL || timers_suspension == NULL)
         return;
 
+    // Igual que la rutina del timer: el que lo saca de la lista es el que lo libera.
+    // El hilo del timer sigue durmiendo, pero al despertar no lo va a encontrar y se
+    // va sin tocar nada.
     t_timer_suspension *timer_suspension = quitar_timer_de_lista_por_pid(pcb->PID);
     if (timer_suspension != NULL)
     {
-        timer_suspension->cancelado = true;
+        free(timer_suspension);
         log_info(logger, "## (%d) Se elimino el timer de suspension", pcb->PID);
     }
 }
 
 void intentar_desuspender_procesos(void)
 {
-    // TODO (Fase 7): recorrer SUSPENDIDO_LISTO ordenado por prioridad (y antigüedad a
-    // igual prioridad), preguntarle a Kernel Memory si cada uno entra sin compactar y
-    // pasar a READY los que entren.
-    log_debug(logger, "Se liberó memoria: todavía no está implementada la des-suspensión");
+    // Un solo barrido a la vez. Si ya hay uno corriendo, ese va a ver igual la memoria
+    // que se acaba de liberar, asi que no tiene sentido encolar otro.
+    if (pthread_mutex_trylock(&mutex_desuspension) != 0)
+        return;
+
+    // Snapshot bajo lock, y despues se suelta: adentro se llama a Kernel Memory y a
+    // cambiar_estado(), que vuelve a tomar este mismo mutex.
+    t_list *candidatos = list_create();
+
+    bloquear_listado_procesos();
+    t_list *suspendidos = obtener_lista_por_estado(SUSPENDIDO_LISTO);
+    for (int i = 0; i < list_size(suspendidos); i++)
+        list_add(candidatos, list_get(suspendidos, i));
+    desbloquear_listado_procesos();
+
+    // Prioridad ascendente. El desempate por antiguedad sale gratis: la lista de
+    // SUSPENDIDO_LISTO se llena con list_add (o sea, en orden de llegada) y list_sort
+    // de commons es estable mientras comparar_prioridad siga siendo <= (no estricto).
+    list_sort(candidatos, comparar_prioridad);
+
+    for (int i = 0; i < list_size(candidatos); i++)
+    {
+        t_PCB *pcb = list_get(candidatos, i);
+
+        // Se sigue con el proximo en vez de cortar: uno mas chico y menos prioritario
+        // puede entrar en un hueco que la cabeza de la cola no aprovecha, y frenar toda
+        // la cola en la cabeza desperdicia memoria.
+        // (La alternativa seria bloqueo estricto por prioridad: cortar en el primero
+        // que no entra, para que uno grande no quede postergado indefinidamente.)
+        if (!km_proceso_entra_sin_compactar(pcb->PID))
+            continue;
+
+        if (!km_desuspender_proceso(pcb->PID))
+            continue;
+
+        if (cambiar_estado(pcb, LISTO) == 0)
+            notificar_planificador();
+    }
+
+    list_destroy(candidatos);
+
+    pthread_mutex_unlock(&mutex_desuspension);
 }
 
 void bloquear_proceso(t_PCB *pcb)
@@ -185,7 +231,12 @@ void desbloquear_proceso(t_PCB *pcb)
         if (cambiar_estado(pcb, SUSPENDIDO_LISTO) != 0)
         {
             log_error(logger, "No se pudo pasar el proceso %d a SUSP. READY", pcb->PID);
+            return;
         }
+
+        // Recién ahora es candidato a volver a memoria: estando en SUSP. BLOCK no tenía
+        // sentido traerlo, porque igual no podía ejecutar.
+        intentar_desuspender_procesos();
         return;
     }
 

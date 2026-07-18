@@ -62,4 +62,13 @@ bool km_finalizar_proceso(uint32_t pid);
 bool km_crear_segmento(uint32_t pid, uint32_t sid, uint32_t tamanio);
 bool km_eliminar_segmento(uint32_t pid, uint32_t sid);
 
+/** Baja a SWAP los segmentos del proceso y libera su memoria principal. */
+bool km_suspender_proceso(uint32_t pid);
+
+/** Trae de SWAP los segmentos del proceso. Falla si no entra sin compactar. */
+bool km_desuspender_proceso(uint32_t pid);
+
+/** Pregunta si el proceso suspendido entraria en memoria SIN compactar. No modifica nada. */
+bool km_proceso_entra_sin_compactar(uint32_t pid);
+
 #endif

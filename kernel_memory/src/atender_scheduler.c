@@ -120,6 +120,76 @@ void *atender_scheduler(void *fd_conexion_ptr)
             break;
         }
 
+        case OP_SUSPENDER_PROCESO:
+        {
+            if (paquete->buffer->size < sizeof(uint32_t))
+            {
+                enviar_error_memoria(fd_conexion);
+                break;
+            }
+
+            uint32_t pid;
+            memcpy(&pid, paquete->buffer->stream, sizeof(uint32_t));
+
+            uint32_t bytes_liberados = 0;
+            if (suspender_proceso(pid, &bytes_liberados) != 0)
+            {
+                enviar_error_memoria(fd_conexion);
+                break;
+            }
+
+            uint32_t *respuesta = malloc(sizeof(uint32_t));
+            *respuesta = bytes_liberados;
+            enviar_y_eliminar_paquete(fd_conexion, OP_OK, respuesta, sizeof(uint32_t));
+            break;
+        }
+
+        case OP_DESUSPENDER_PROCESO:
+        {
+            if (paquete->buffer->size < sizeof(uint32_t))
+            {
+                enviar_error_memoria(fd_conexion);
+                break;
+            }
+
+            uint32_t pid;
+            memcpy(&pid, paquete->buffer->stream, sizeof(uint32_t));
+
+            if (desuspender_proceso(pid) != 0)
+            {
+                // No es un error del pedido: simplemente no hay lugar todavía.
+                enviar_error_memoria(fd_conexion);
+                break;
+            }
+
+            enviar_ok_memoria(fd_conexion);
+            break;
+        }
+
+        case OP_CONSULTAR_ESPACIO:
+        {
+            if (paquete->buffer->size < sizeof(uint32_t))
+            {
+                enviar_error_memoria(fd_conexion);
+                break;
+            }
+
+            uint32_t pid;
+            memcpy(&pid, paquete->buffer->stream, sizeof(uint32_t));
+
+            uint32_t bytes_requeridos = 0;
+            uint32_t entra = proceso_entra_sin_compactar(pid, &bytes_requeridos) ? 1 : 0;
+
+            // [entra_sin_compactar][bytes_requeridos]
+            uint32_t size = sizeof(uint32_t) * 2;
+            void *respuesta = malloc(size);
+            memcpy(respuesta, &entra, sizeof(uint32_t));
+            memcpy((char *)respuesta + sizeof(uint32_t), &bytes_requeridos, sizeof(uint32_t));
+
+            enviar_y_eliminar_paquete(fd_conexion, OP_OK, respuesta, size);
+            break;
+        }
+
         case OP_FINALIZAR_PROCESO:
         {
             if (paquete->buffer->size < sizeof(uint32_t))

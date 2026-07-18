@@ -1,4 +1,7 @@
 #include "km_cliente.h"
+#include "corto_plazo.h"
+#include "pausa.h"
+#include "mediano_plazo.h"
 
 static int fd_km = -1;
 static pthread_mutex_t mutex_km_req = PTHREAD_MUTEX_INITIALIZER;
@@ -32,6 +35,32 @@ void km_cliente_esperar_listo(void)
     while (!km_listo)
         pthread_cond_wait(&cond_listo, &mutex_listo);
     pthread_mutex_unlock(&mutex_listo);
+}
+
+// Kernel Memory necesita compactar y no puede hacerlo con procesos ejecutando. Se
+// desalojan TODAS las CPUs, se espera a que confirmen y recien ahi se autoriza.
+//
+// Se llama desde km_solicitar() con mutex_km_req tomado, asi que tiene prohibido volver
+// a llamar a km_solicitar() (el mutex no es recursivo). No lo necesita: solo toca CPUs.
+static void atender_compactacion(void)
+{
+    log_info(logger, "## Inicio de compactación");
+
+    // Antes de tocar las CPUs: que el planificador no despache nada nuevo. El chequeo
+    // de pausa vive adentro de la seccion critica de listado_cpus, asi que a partir de
+    // acá ninguna CPU puede recibir un proceso.
+    pausar_planificacion();
+
+    int a_desalojar = interrumpir_todas_las_cpus();
+    fijar_desalojos_pendientes(a_desalojar);
+
+    // Las CPUs que estan en CPU_EN_SYSCALL quedan afuera a proposito: no estan tocando
+    // memoria de sticks, y ademas su hilo de escucha necesitaria mutex_km_req (que
+    // tenemos nosotros) para poder avanzar, con lo cual esperarlas seria un deadlock.
+    esperar_desalojos();
+
+    uint32_t *ok = calloc(1, sizeof(uint32_t));
+    enviar_y_eliminar_paquete(fd_km, OP_OK, ok, sizeof(uint32_t));
 }
 
 // Convierte un t_paquete recibido en la respuesta que devolvemos al llamador,
@@ -72,6 +101,7 @@ t_respuesta_km *km_solicitar(op_code codigo, void *stream, uint32_t size)
     }
 
     t_respuesta_km *respuesta = NULL;
+    bool hubo_compactacion = false;
 
     while (1)
     {
@@ -88,11 +118,8 @@ t_respuesta_km *km_solicitar(op_code codigo, void *stream, uint32_t size)
         if (paquete->codigo_operacion == OP_INFORMAR_COMPACTACION)
         {
             eliminar_paquete(paquete);
-            // TODO (Fase 8): desalojar todas las CPUs y esperar confirmacion antes
-            // de autorizar. Por ahora se autoriza de una para no trabar a KM.
-            log_info(logger, "## Inicio de compactación");
-            uint32_t *ok = calloc(1, sizeof(uint32_t));
-            enviar_y_eliminar_paquete(fd_km, OP_OK, ok, sizeof(uint32_t));
+            atender_compactacion();
+            hubo_compactacion = true;
             continue;
         }
 
@@ -114,6 +141,18 @@ t_respuesta_km *km_solicitar(op_code codigo, void *stream, uint32_t size)
     }
 
     pthread_mutex_unlock(&mutex_km_req);
+
+    // Recien ahora, con la respuesta final del pedido en la mano y el mutex liberado,
+    // se puede reanudar: la compactacion ya termino del lado de Kernel Memory.
+    // intentar_desuspender_procesos() necesita mutex_km_req, por eso va despues del
+    // unlock y no adentro de atender_compactacion().
+    if (hubo_compactacion)
+    {
+        reanudar_planificacion();
+        log_info(logger, "## Fin de compactación");
+        intentar_desuspender_procesos();
+    }
+
     return respuesta;
 }
 
@@ -168,6 +207,44 @@ bool km_finalizar_proceso(uint32_t pid)
         return false;
 
     return respuesta_fue_ok(km_solicitar(OP_FINALIZAR_PROCESO, stream, sizeof(uint32_t)));
+}
+
+bool km_suspender_proceso(uint32_t pid)
+{
+    void *stream = stream_de_pid(pid);
+    if (stream == NULL)
+        return false;
+
+    return respuesta_fue_ok(km_solicitar(OP_SUSPENDER_PROCESO, stream, sizeof(uint32_t)));
+}
+
+bool km_desuspender_proceso(uint32_t pid)
+{
+    void *stream = stream_de_pid(pid);
+    if (stream == NULL)
+        return false;
+
+    return respuesta_fue_ok(km_solicitar(OP_DESUSPENDER_PROCESO, stream, sizeof(uint32_t)));
+}
+
+bool km_proceso_entra_sin_compactar(uint32_t pid)
+{
+    void *stream = stream_de_pid(pid);
+    if (stream == NULL)
+        return false;
+
+    t_respuesta_km *respuesta = km_solicitar(OP_CONSULTAR_ESPACIO, stream, sizeof(uint32_t));
+
+    bool entra = false;
+    if (respuesta != NULL && respuesta->codigo == OP_OK && respuesta->size >= sizeof(uint32_t))
+    {
+        uint32_t entra_serializado;
+        memcpy(&entra_serializado, respuesta->stream, sizeof(uint32_t));
+        entra = entra_serializado != 0;
+    }
+
+    destruir_respuesta_km(respuesta);
+    return entra;
 }
 
 bool km_crear_segmento(uint32_t pid, uint32_t sid, uint32_t tamanio)
