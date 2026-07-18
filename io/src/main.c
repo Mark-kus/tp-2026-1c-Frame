@@ -30,7 +30,7 @@ int main(int argc, char *argv[])
     logger = log_create("io.log", "IO", true, log_level_from_string(log_level));
     if (!logger) abort();
 
-    int conexion_io = handshake_io();
+    int conexion_io = handshake_io(tipo_interfaz);
 
     if (conexion_io != EXIT_FAILURE){
         while (1) {
