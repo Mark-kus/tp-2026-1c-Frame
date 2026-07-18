@@ -1,4 +1,6 @@
 #include "corto_plazo.h"
+#include "syscalls.h"
+#include <unistd.h>
 
 //==========================================================================================
 // FUNCIONES DE PLANIFICACION
@@ -59,7 +61,10 @@ static bool validar_tamano_y_pid(t_paquete *respuesta, t_PCB *pcb)
         return false;
     }
 
-    if (respuesta->buffer->size != sizeof(uint32_t))
+    // OP_SYSCALL trae [PID][nombre][argumentos], mas grande que un PID solo;
+    // el resto de los opcodes de este canal siguen siendo [PID] a secas, asi
+    // que alcanza con pedir "al menos" el tamaño de un PID.
+    if (respuesta->buffer->size < sizeof(uint32_t))
     {
         log_error(logger, "Tamaño de respuesta inválido");
         return false;
@@ -271,6 +276,23 @@ void *loop_escuchar_cpu(void *arg)
             liberar_cpu(cpu);
             break;
 
+        case OP_SYSCALL:
+        {
+            t_solicitud_syscall *solicitud = deserializar_syscall(p->buffer);
+            if (solicitud == NULL)
+            {
+                log_error(logger, "## (%d) Paquete OP_SYSCALL malformado", pcb->PID);
+                liberar_cpu(cpu);
+                break;
+            }
+
+            // atender_syscall decide si libera la CPU o redespacha el mismo
+            // proceso a la misma CPU, según la syscall.
+            atender_syscall(cpu, pcb, solicitud);
+            destruir_solicitud_syscall(solicitud);
+            break;
+        }
+
         default:
             log_error(logger, "Opcode de CPU no soportado: %d", p->codigo_operacion);
             break;
@@ -280,10 +302,40 @@ void *loop_escuchar_cpu(void *arg)
     }
 }
 
-// TODO: implementar función para levantar hilos de escucha de CPU y planificador, y para agregar CPUs al listado de CPUs
 void iniciar_cpus()
 {
     listado_cpus = list_create();
+}
+
+void agregar_cpu(int fd)
+{
+    t_cpu_context *cpu = malloc(sizeof(t_cpu_context));
+    if (cpu == NULL)
+    {
+        log_error(logger, "No se pudo alocar contexto de CPU");
+        close(fd);
+        return;
+    }
+
+    cpu->fd = fd;
+    cpu->libre = true;
+    cpu->pcb = NULL;
+    pthread_mutex_init(&cpu->mutex, NULL);
+
+    list_add(listado_cpus, cpu);
+
+    // TODO: el log obligatorio pide "## CPU <ID CPU> Conectada", pero la CPU
+    // todavía no manda su identificador por este canal; se loguea el fd como
+    // identificador provisorio hasta que se agregue eso al protocolo.
+    log_info(logger, "## CPU Conectada (fd=%d)", fd);
+
+    pthread_t hilo_escucha;
+    if (pthread_create(&hilo_escucha, NULL, loop_escuchar_cpu, cpu) != 0)
+    {
+        log_error(logger, "No se pudo crear el hilo de escucha para la CPU (fd=%d)", fd);
+        return;
+    }
+    pthread_detach(hilo_escucha);
 }
 
 t_cpu_context *buscar_cpu_libre()

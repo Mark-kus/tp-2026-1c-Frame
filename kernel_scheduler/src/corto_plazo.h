@@ -18,14 +18,6 @@
 #include "estado_procesos.h"
 
 /* =========================
-VARIABLES EXTERNAS
-========================= */
-
-extern t_log* logger;
-extern t_list* listado_cpus;
-extern t_planificador* planificador; 
-
-/* =========================
 STRUCTS
 ========================= */
 // Algoritmos de planificación disponibles ----------------------
@@ -78,6 +70,14 @@ typedef struct {
     t_PCB* pcb;
 
 } t_cpu_context;
+
+/* =========================
+VARIABLES EXTERNAS
+========================= */
+
+extern t_log* logger;
+extern t_list* listado_cpus;
+extern t_planificador* planificador;
 
 /* =========================
 FUNCIONES
@@ -284,4 +284,15 @@ void* loop_planificador(void* arg);
  * @return void
  */
 void iniciar_cpus();
+
+/**
+ * Descripción: Registra una CPU recién conectada (el handshake de rol ya
+ * fue validado por el caller): crea su t_cpu_context, la agrega a
+ * listado_cpus y arranca su hilo de escucha (loop_escuchar_cpu).
+ *
+ * @param fd Socket ya conectado y con el handshake de rol resuelto.
+ * @return void
+ */
+void agregar_cpu(int fd);
+
 #endif

@@ -95,6 +95,7 @@ typedef struct
     char *nombre;                 // Nombre identificador del mutex
     int estado;                   // Estado del mutex (1 = libre, 0 = ocupado)
     t_queue *procesos_bloqueados; // Cola de procesos bloqueados esperando el mutex
+    void *duenio_actual;          // t_PCB* del proceso que lo tiene tomado (NULL si libre). Se usa para la herencia de prioridades.
 } t_mutex;
 
 /**

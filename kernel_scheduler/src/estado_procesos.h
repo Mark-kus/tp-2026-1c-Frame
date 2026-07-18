@@ -13,13 +13,6 @@
 #include "structs.h"
 
 /* =========================
-VARIABLES EXTERNAS
-========================= */
-extern t_log *logger;
-extern t_listado_procesos listado_procesos;
-
-
-/* =========================
 STRUCTS
 ========================= */
 
@@ -36,6 +29,12 @@ typedef struct
     t_list *SUSPENDIDO_BLOQUEADO;
     t_list *TERMINADO;
 } t_listado_procesos;
+
+/* =========================
+VARIABLES EXTERNAS
+========================= */
+extern t_log *logger;
+extern t_listado_procesos listado_procesos;
 
 /* =========================
 FUNCIONES
