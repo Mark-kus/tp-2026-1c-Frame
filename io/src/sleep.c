@@ -44,7 +44,7 @@ void avisar_fin_io(int socket, uint32_t pid)
         return;
     }
 
-    enviar_y_eliminar_paquete(socket, OP_SLEEP, stream_ptr, sizeof(uint32_t));
+    enviar_y_eliminar_paquete(socket, OP_SLEEP_END, stream_ptr, sizeof(uint32_t));
 }
 
 /*------------FUNCIONES AUXILIARES A REVISAR----------- */

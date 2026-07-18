@@ -21,11 +21,13 @@ void *recibir_buffer(uint32_t *size, int socket_cliente)
         return NULL;
     }
 
-    if (*size <= 0)
-    {
-        log_error(logger, "Tamanio de buffer invalido");
-        return NULL;
-    }
+    // Un payload vacio (size == 0) es legitimo: varios opcodes son de puro aviso y no
+    // llevan datos (OP_INFORMAR_COMPACTACION, OP_INFORMAR_CORRUPCION). Devolvemos un
+    // buffer de 1 byte en vez de NULL porque recibir_paquete_socket() interpreta
+    // stream == NULL como desconexion, y ahi el receptor cerraria el socket mientras
+    // el emisor se queda esperando una respuesta que nunca llega.
+    if (*size == 0)
+        return malloc(1);
 
     buffer = malloc(*size);
     if (buffer == NULL)

@@ -1,5 +1,42 @@
 #include "main.h"
 
+// Lee el OP_IDENTIFICAR_CPU que la CPU manda apenas termina el handshake, por
+// cualquiera de sus dos sockets. Devuelve el id (hay que liberarlo) o NULL.
+static char *recibir_id_cpu(int cliente_fd)
+{
+    t_paquete *paquete = recibir_paquete_socket(cliente_fd);
+    if (paquete == NULL)
+        return NULL;
+
+    if (paquete->codigo_operacion != OP_IDENTIFICAR_CPU ||
+        paquete->buffer->size < sizeof(uint32_t))
+    {
+        log_error(logger, "Se esperaba OP_IDENTIFICAR_CPU y llegó el opcode %d", paquete->codigo_operacion);
+        eliminar_paquete(paquete);
+        return NULL;
+    }
+
+    uint32_t largo;
+    memcpy(&largo, paquete->buffer->stream, sizeof(uint32_t));
+
+    if (paquete->buffer->size < sizeof(uint32_t) + largo)
+    {
+        log_error(logger, "OP_IDENTIFICAR_CPU truncado");
+        eliminar_paquete(paquete);
+        return NULL;
+    }
+
+    char *id = malloc(largo + 1);
+    if (id != NULL)
+    {
+        memcpy(id, (char *)paquete->buffer->stream + sizeof(uint32_t), largo);
+        id[largo] = '\0';
+    }
+
+    eliminar_paquete(paquete);
+    return id;
+}
+
 static void *atender_interrupciones(void *server_fd_ptr)
 {
     int server_fd = *((int *)server_fd_ptr);
@@ -24,7 +61,18 @@ static void *atender_interrupciones(void *server_fd_ptr)
             close(cliente_fd);
             continue;
         }
-        log_info(logger, "CPU (interrupciones) conectada");
+
+        // Antes este fd se descartaba: se aceptaba la conexión y se volvía al accept,
+        // así que no había forma de mandarle una interrupción a la CPU.
+        char *id_cpu = recibir_id_cpu(cliente_fd);
+        if (id_cpu == NULL)
+        {
+            close(cliente_fd);
+            continue;
+        }
+
+        registrar_cpu_interrupt(cliente_fd, id_cpu);
+        free(id_cpu);
     }
 
     return NULL;
@@ -54,7 +102,7 @@ int main(int argc, char *argv[])
 
     char *log_level = config_get_required(config, "LOG_LEVEL");
 
-    logger = log_create("scheduler.log", "SCHEDULER", true, log_level_from_string(log_level));
+    logger = log_create("kernel_scheduler.log", "SCHEDULER", true, log_level_from_string(log_level));
     if (logger == NULL)
     {
         config_destroy(config);
@@ -115,6 +163,35 @@ int main(int argc, char *argv[])
     }
     pthread_detach(hilo_memoria);
 
+    // Segunda conexión con Kernel Memory, sólo para los avisos que manda por iniciativa
+    // propia. Van por acá y no por la conexión de pedidos porque, compartiendo socket,
+    // un aviso se lee como si fuera la respuesta al pedido en curso.
+    int conexion_eventos = crear_conexion(ip_kernel_memory, port_kernel_memory);
+    if (conexion_eventos == -1)
+    {
+        log_error(logger, "No se pudo abrir el canal de eventos con Kernel Memory");
+        config_destroy(config);
+        log_destroy(logger);
+        abort();
+    }
+
+    int *fd_eventos = malloc(sizeof(int));
+    if (fd_eventos == NULL)
+    {
+        close(conexion_eventos);
+        abort();
+    }
+    *fd_eventos = conexion_eventos;
+
+    pthread_t hilo_eventos_memoria;
+    if (pthread_create(&hilo_eventos_memoria, NULL, escuchar_eventos_memoria, (void *)fd_eventos) != 0)
+    {
+        free(fd_eventos);
+        close(conexion_eventos);
+        abort();
+    }
+    pthread_detach(hilo_eventos_memoria);
+
     // Iniciamos servidor
     int server_fd = iniciar_servidor(port_kernel_scheduler);
     if (server_fd == -1)
@@ -130,15 +207,21 @@ int main(int argc, char *argv[])
 
     listado_procesos_init();
 
+    // El handshake con Kernel Memory corre en un hilo aparte: hay que esperarlo,
+    // porque admitir el proceso implica avisarle a KM y todavía puede no existir
+    // la conexión.
+    km_cliente_esperar_listo();
+
     t_PCB *pcb0 = crear_proceso(0, 0, path_proceso_inicial);
     if (pcb0 == NULL)
     {
         log_error(logger, "No se pudo crear PCB0");
         abort();
     }
-    else
+    else if (!admitir_proceso(pcb0))
     {
-        pasar_nuevo_a_listo(pcb0);
+        log_error(logger, "No se pudo admitir el proceso inicial (PID 0)");
+        abort();
     }
 
     // Servidor de interrupciones — stub: acepta conexión y la mantiene abierta
@@ -183,7 +266,15 @@ int main(int argc, char *argv[])
 
         if (rol_cliente == ROLE_CPU)
         {
-            agregar_cpu(cliente_fd);
+            char *id_cpu = recibir_id_cpu(cliente_fd);
+            if (id_cpu == NULL)
+            {
+                close(cliente_fd);
+                continue;
+            }
+
+            registrar_cpu_dispatch(cliente_fd, id_cpu);
+            free(id_cpu);
             continue;
         }
 

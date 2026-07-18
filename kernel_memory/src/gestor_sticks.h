@@ -19,7 +19,27 @@ typedef struct
     int base_global;
     int tamanio;
     int fd;
+
+    // El socket del stick lo lee UN SOLO hilo: el de atender_stick. Si el hilo que
+    // hace una lectura/escritura de memoria tambien leyera, los dos se robarian los
+    // paquetes entre si. Entonces: el que opera manda el pedido y espera acá; el hilo
+    // lector deja la respuesta en `respuesta` y lo despierta.
+    pthread_mutex_t mutex_operacion; // una operacion de memoria por vez sobre este stick
+    pthread_mutex_t mutex_respuesta;
+    pthread_cond_t cond_respuesta;
+    t_paquete *respuesta;
+    bool esperando_respuesta;
 } t_stick;
+
+/**
+ * @brief Deja la respuesta de una operacion de memoria para el hilo que la esta
+ *        esperando. La llama el hilo lector del stick (atender_stick).
+ *
+ * @return true si habia alguien esperando (y por lo tanto el paquete quedo entregado),
+ *         false si el paquete no era para nadie y lo tiene que manejar el llamador.
+ */
+t_stick *buscar_stick_por_fd(t_list *lista, int fd);
+bool depositar_respuesta_stick(t_stick *stick, t_paquete *paquete);
 
 /**
  * @brief Crea e inicializa la estructura de la lista y el semáforo (Mutex) para acceso concurrente.
@@ -79,6 +99,15 @@ t_stick *buscar_stick_por_rango(t_list *lista, int numero);
 void destruir_lista(t_list *lista);
 
 void calcular_memoria_total(t_list *lista, uint32_t *memoria_total);
+
+/**
+ * @brief Lee/escribe un rango de memoria global fragmentando el pedido si cruza sticks.
+ *        Son las primitivas fisicas que usan la compactacion y la suspension a swap.
+ *
+ * @return 0 si la operacion se completo, -1 si hubo error.
+ */
+int leer_rango_global(t_list *tabla_de_sticks, int base_global, int tamanio, void *destino);
+int escribir_rango_global(t_list *tabla_de_sticks, int base_global, int tamanio, void *origen);
 
 /**
  * @brief Obtiene la lista de sticks y sus tamaños.
