@@ -5,16 +5,9 @@
 #include <stdbool.h>
 #include <pthread.h>
 #include <commons/collections/list.h>
+#include "structs.h"
 
 // --- ESTRUCTURA ---
-typedef struct
-{
-    int pid;
-    int id_segmento;
-    int base;
-    int tamanio;
-} t_segmento;
-
 typedef enum
 {
     BEST,
@@ -87,14 +80,14 @@ int buscar_base_libre(t_list *lista, int tamanio_requerido, int tamanio_memoria,
 
 /**
  * @brief Busca todos los segmentos asignados a un PID y los agrega a la lista destino (thread-safe).
- * 
+ *
  * Utiliza list_filter() para obtener los coincidentes y list_add_all() para anexarlos
  * a la lista proporcionada por parámetro.
- * 
+ *
  * @param tabla_segmentos Puntero a la tabla principal de segmentos.
  * @param pid ID del proceso dueño de los segmentos que queremos buscar.
  * @param lista_destino Lista (ya inicializada) a la que se le asignarán/agregarán los segmentos encontrados.
  */
-void obtener_segmentos_por_pid(t_list* tabla_segmentos, int pid, t_tabla_segmentos* lista_destino);
+void obtener_segmentos_por_pid(t_list *tabla_segmentos, int pid, t_list *lista_destino);
 
 #endif

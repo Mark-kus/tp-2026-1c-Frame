@@ -50,18 +50,23 @@ t_resultado_traduccion mmu_traducir(t_PCB *pcb, uint32_t dir_logica, uint32_t ta
         return resultado;
     }
 
-    t_entrada_segmento entrada = pcb->tabla_segmentos.entradas[num_seg];
+    t_segmento *entrada = list_get(pcb->tabla_segmentos.entradas, num_seg);
+
+    if (entrada == NULL)
+    {
+        return resultado;
+    }
 
     // 2) el acceso se sale del segmento
-    if (desplaz + tamano_bytes > entrada.tamano)
+    if (desplaz + tamano_bytes > entrada->tamanio)
     {
         log_error(logger, "## PID: %u - SEG_FAULT: acceso fuera del segmento %u (desplaz=%u + tamano=%u > seg_tamano=%u)",
-                  pcb->PID, num_seg, desplaz, tamano_bytes, entrada.tamano);
+                  pcb->PID, num_seg, desplaz, tamano_bytes, entrada->tamanio);
         return resultado;
     }
 
     // 3) armar rangos por stick
-    uint32_t cursor = entrada.base_global + desplaz;
+    uint32_t cursor = entrada->base + desplaz;
     uint32_t restante = tamano_bytes;
     t_list *rangos = list_create();
 

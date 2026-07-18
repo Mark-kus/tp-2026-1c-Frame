@@ -88,12 +88,12 @@ void calcular_memoria_total(t_list *lista, uint32_t *memoria_total);
  * @param out_sizes Puntero a la variable donde se guardará el arreglo de tamaños.
  * @return void* Puntero al arreglo de tamaños.
  */
-void *obtener_sticks_y_tamanios(t_list *lista, uint32_t *out_cantidad, uint32_t *out_sizes);
+void obtener_sticks_y_tamanios(t_list *lista, uint32_t *out_cantidad, uint32_t **out_sizes);
 
 /**
- * @brief Se encarga de mapear las direcciones globales a los sticks correspondientes 
+ * @brief Se encarga de mapear las direcciones globales a los sticks correspondientes
  * y fragmentar el movimiento si el segmento se cruza de sticks.
- * 
+ *
  * @param tabla_de_sticks Puntero a la lista de sticks.
  * @param base_vieja Base original global.
  * @param base_nueva Nueva base global.
