@@ -101,6 +101,7 @@ typedef struct
 typedef enum
 {
     OP_OK,
+    OP_ERROR,
     // CPU <-> SCHEDULER
     OP_DESPACHAR_PROCESO,  // Scheduler -> CPU: envía PID a ejecutar
     OP_FIN_QUANTUM,        // CPU -> Scheduler: devuelve contexto por fin de quantum
@@ -128,6 +129,7 @@ typedef enum
     CHECK_INTERRUPT,
     OP_INFORMAR_TAMANIO,
     OP_INFORMAR_CORRUPCION,
+    OP_INFORMAR_COMPACTACION,
     OP_CREAR_SEGMENTO,
     OP_ELIMINAR_SEGMENTO,
     // SWAP

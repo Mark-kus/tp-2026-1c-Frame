@@ -11,6 +11,9 @@
 #include <commons/log.h>
 
 extern t_log *logger;
+extern t_list *tabla_de_segmentos;
+extern char* ALLOCATION_STRATEGY;
+extern uint32_t TAM_MAX_SEGMENTO;
 
 void *atender_scheduler(void *fd_conexion_ptr);
 

@@ -15,6 +15,11 @@ typedef struct
     int tamanio;
 } t_segmento;
 
+typedef enum {
+    BEST,
+    WORST
+} t_algoritmo;
+
 // --- VARIABLES GLOBALES PARA LOS CLOSURES ---
 int pid_a_borrar;
 int id_segmento_a_borrar;
@@ -52,14 +57,29 @@ void agregar_segmento(t_list *lista, int pid, int id_segmento, int base, int tam
 void eliminar_segmento_por_ids(t_list *lista, int pid, int id_segmento);
 
 /**
- * @brief Compacta la memoria moviendo los segmentos para que queden contiguos al inicio (thread-safe).
- *
- * Primero ordena la tabla según la base actual usando list_sort() [3, 4].
- * Luego itera calculando la nueva base para simular que todos los bloques libres
- * del medio desaparecieron y los segmentos quedaron pegados.
- *
- * @param lista Puntero a la tabla de segmentos.
+ * @brief Compacta la memoria administrativa y delega el corrimiento físico a una función externa (Stop-The-World).
+ * 
+ * Ordena la tabla de segmentos por base. Itera los segmentos y, si detecta un hueco, 
+ * actualiza la base administrativa y llama a la función de corrimiento proporcionada por parámetro.
+ * 
+ * @param lista_segmentos Puntero a la tabla de segmentos.
+ * @param funcion_corrimiento Puntero a la función que realizará el movimiento de memoria y envío de mensajes.
  */
-void compactar_memoria(t_list *lista);
+void compactar_memoria(t_list* lista_segmentos, void (*funcion_corrimiento)(int base_vieja, int base_nueva, int tamanio));
+
+/**
+ * @brief Busca la mejor base disponible para un nuevo segmento usando Best-Fit o Worst-Fit (thread-safe).
+ * 
+ * Itera la tabla de segmentos buscando huecos (espacios libres) entre ellos.
+ * Para BEST: elige el hueco de menor tamaño que sea >= tamanio_requerido.
+ * Para WORST: elige el hueco de mayor tamaño que sea >= tamanio_requerido.
+ * 
+ * @param lista Puntero a la tabla de segmentos.
+ * @param tamanio_requerido Tamaño del segmento que se desea ubicar.
+ * @param tamanio_memoria Tamaño total de la memoria (límite máximo).
+ * @param algoritmo Estrategia a utilizar (BEST o WORST).
+ * @return int Retorna la base encontrada para el segmento, o -1 si no hay espacio.
+ */
+int buscar_base_libre(t_list* lista, int tamanio_requerido, int tamanio_memoria, t_algoritmo algoritmo);
 
 #endif

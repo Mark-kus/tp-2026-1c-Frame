@@ -20,6 +20,20 @@ int enviar_ok_memoria(int fd_conexion)
     return enviar_y_eliminar_paquete(fd_conexion, OP_OK, resultado, sizeof(int));
 }
 
+int enviar_error_memoria(int fd_conexion)
+{
+    int *resultado = malloc(sizeof(int));
+
+    if (resultado == NULL)
+    {
+        return -1;
+    }
+
+    *resultado = 0;
+
+    return enviar_y_eliminar_paquete(fd_conexion, OP_ERROR, resultado, sizeof(int));
+}
+
 static t_dictionary *instrucciones_por_pid = NULL;
 static char *scripts_basepath = NULL;
 static pthread_mutex_t mutex_instrucciones = PTHREAD_MUTEX_INITIALIZER;

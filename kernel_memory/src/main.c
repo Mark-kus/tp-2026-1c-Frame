@@ -3,8 +3,11 @@
 
 // Definir logger como variable global
 t_log *logger;
-t_list *sticks_conectados;
+t_list *tabla_de_sticks;
+t_list *tabla_de_segmentos;
 int fd_scheduler = -1;
+uint32_t TAM_MAX_SEGMENTO = 0;
+char* ALLOCATION_STRATEGY;
 
 int main(int argc, char *argv[])
 {
@@ -35,14 +38,17 @@ int main(int argc, char *argv[])
 
     // Tamaño máximo de segmento (usado por la MMU del CPU vía OP_MEMORY_LAYOUT_REQUEST)
     char *segment_max_str = config_get_required(config, "SEGMENT_MAX_SIZE");
-    uint32_t tam_max_segmento = (uint32_t)strtoul(segment_max_str, NULL, 10);
+    TAM_MAX_SEGMENTO = (uint32_t)strtoul(segment_max_str, NULL, 10);
+
+    ALLOCATION_STRATEGY = config_get_required(config, "ALLOCATION_STRATEGY");
 
     gestor_instrucciones_init(scripts_basepath);
     gestor_contexto_init();
     log_info(logger, "Scripts basepath configurado: %s", scripts_basepath);
 
     inicializar_semaforos();
-    sticks_conectados = inicializar_tabla_sticks();
+    tabla_de_sticks = inicializar_tabla_sticks();
+    tabla_de_segmentos = inicializar_tabla_segmentos();
     inicializar_tabla_segmentos();
     gestor_swap_init();
 
