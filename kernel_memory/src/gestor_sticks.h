@@ -120,6 +120,28 @@ int escribir_rango_global(t_list *tabla_de_sticks, int base_global, int tamanio,
 void obtener_sticks_y_tamanios(t_list *lista, uint32_t *out_cantidad, uint32_t **out_sizes);
 
 /**
+ * @brief Serializa el layout de sticks que la CPU necesita para poder CONECTARSE a
+ *        ellos, no sólo para conocer sus tamaños.
+ *
+ * Formato:
+ *   [uint32 cantidad]
+ *   por cada stick: [uint32 tamanio][uint32 puerto][uint32 largo_ip][ip sin '\0']
+ *
+ * El orden es el de la lista, que es el mismo en el que se calcularon las base_global
+ * (agregar_stick() siempre appendea al final), así que el índice i del payload es el
+ * stick i del espacio de direcciones global.
+ *
+ * Antes se mandaban sólo los tamaños y la CPU sacaba los puertos de su propio archivo
+ * de configuración: con eso era imposible que se conectara a un stick que se enchufó
+ * después de que la CPU arrancara.
+ *
+ * @param lista Puntero a la lista de sticks.
+ * @param out_size Puntero donde se deja el tamaño en bytes del payload.
+ * @return Buffer reservado con malloc (lo libera el caller), o NULL si falló.
+ */
+void *serializar_layout_sticks(t_list *lista, uint32_t *out_size);
+
+/**
  * @brief Se encarga de mapear las direcciones globales a los sticks correspondientes
  * y fragmentar el movimiento si el segmento se cruza de sticks.
  *

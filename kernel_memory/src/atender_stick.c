@@ -5,8 +5,16 @@ void *atender_stick(void *arg)
     t_stick_args *args = arg;
 
     int fd = args->fd;
-    char *ip = args->ip;
     uint16_t puerto = args->puerto;
+
+    // La IP se COPIA a un buffer propio. `args->ip` es un array declarado dentro de
+    // t_stick_args, no un puntero independiente: quedarse con `char *ip = args->ip` y
+    // despues hacer free(args) dejaba el puntero colgando, y mas abajo agregar_stick()
+    // hacia string_duplicate() sobre memoria ya liberada. Resultado: la IP registrada
+    // de cada Memory Stick era basura, y es la que sale en todos los logs de error de
+    // lectura/escritura de sticks.
+    char ip[INET_ADDRSTRLEN];
+    snprintf(ip, sizeof(ip), "%s", args->ip);
 
     free(args);
 

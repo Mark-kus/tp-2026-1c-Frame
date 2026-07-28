@@ -76,13 +76,13 @@ static uint32_t bytes_a_uint(const void *datos, uint32_t cantidad)
 }
 
 // Lee todos los rangos hacia un buffer contiguo ya alocado (de tamaño total).
-static int leer_rangos(t_list *rangos, int *fds_sticks, void *buffer, t_PCB *pcb)
+static int leer_rangos(t_list *rangos, void *buffer, t_PCB *pcb)
 {
     uint32_t offset = 0;
     for (int i = 0; i < list_size(rangos); i++)
     {
         t_rango_fisico *r = list_get(rangos, i);
-        if (leer_stick(fds_sticks[r->stick_id], r->direccion_fisica, r->tamano, (char *)buffer + offset) != 0)
+        if (leer_stick(r->fd, r->direccion_fisica, r->tamano, (char *)buffer + offset) != 0)
         {
             log_error(logger, "## PID: %u - Error leyendo del stick %d", pcb->PID, r->stick_id);
             return -1;
@@ -95,13 +95,13 @@ static int leer_rangos(t_list *rangos, int *fds_sticks, void *buffer, t_PCB *pcb
 }
 
 // Escribe el buffer contiguo repartiéndolo entre los rangos.
-static int escribir_rangos(t_list *rangos, int *fds_sticks, const void *buffer, t_PCB *pcb)
+static int escribir_rangos(t_list *rangos, const void *buffer, t_PCB *pcb)
 {
     uint32_t offset = 0;
     for (int i = 0; i < list_size(rangos); i++)
     {
         t_rango_fisico *r = list_get(rangos, i);
-        if (escribir_stick(fds_sticks[r->stick_id], r->direccion_fisica, r->tamano, (const char *)buffer + offset) != 0)
+        if (escribir_stick(r->fd, r->direccion_fisica, r->tamano, (const char *)buffer + offset) != 0)
         {
             log_error(logger, "## PID: %u - Error escribiendo en el stick %d", pcb->PID, r->stick_id);
             return -1;
@@ -118,7 +118,7 @@ static int escribir_rangos(t_list *rangos, int *fds_sticks, const void *buffer, 
 // ============================================================================
 
 // MOV_IN <reg>: lee de la dir. lógica de SI, guarda en <reg>.
-static t_mem_status ejecutar_mov_in(t_instruccion_decodificada inst, t_PCB *pcb, int *fds_sticks)
+static t_mem_status ejecutar_mov_in(t_instruccion_decodificada inst, t_PCB *pcb)
 {
     char *reg = inst.argumentos[0];
     uint32_t dir = pcb->registros.SI;
@@ -135,7 +135,7 @@ static t_mem_status ejecutar_mov_in(t_instruccion_decodificada inst, t_PCB *pcb,
         return MEM_ERROR;
     }
 
-    int rc = leer_rangos(trad.rangos, fds_sticks, buffer, pcb);
+    int rc = leer_rangos(trad.rangos, buffer, pcb);
     liberar_resultado_traduccion(&trad);
     if (rc != 0)
     {
@@ -159,7 +159,7 @@ static t_mem_status ejecutar_mov_in(t_instruccion_decodificada inst, t_PCB *pcb,
 }
 
 // MOV_OUT <reg>: escribe el valor de <reg> en la dir. lógica de DI.
-static t_mem_status ejecutar_mov_out(t_instruccion_decodificada inst, t_PCB *pcb, int *fds_sticks)
+static t_mem_status ejecutar_mov_out(t_instruccion_decodificada inst, t_PCB *pcb)
 {
     char *reg = inst.argumentos[0];
     uint32_t dir = pcb->registros.DI;
@@ -186,14 +186,14 @@ static t_mem_status ejecutar_mov_out(t_instruccion_decodificada inst, t_PCB *pcb
         return MEM_SEG_FAULT;
     }
 
-    int rc = escribir_rangos(trad.rangos, fds_sticks, buffer, pcb);
+    int rc = escribir_rangos(trad.rangos, buffer, pcb);
     liberar_resultado_traduccion(&trad);
     free(buffer);
     return rc == 0 ? MEM_OK : MEM_ERROR;
 }
 
 // COPY_MEM <reg>: copia desde la dir. de SI hacia la de DI, tantos bytes como el valor de <reg>.
-static t_mem_status ejecutar_copy_mem(t_instruccion_decodificada inst, t_PCB *pcb, int *fds_sticks)
+static t_mem_status ejecutar_copy_mem(t_instruccion_decodificada inst, t_PCB *pcb)
 {
     char *reg_tam = inst.argumentos[0];
     uint32_t origen = pcb->registros.SI;
@@ -234,8 +234,8 @@ static t_mem_status ejecutar_copy_mem(t_instruccion_decodificada inst, t_PCB *pc
     }
 
     t_mem_status resultado = MEM_OK;
-    if (leer_rangos(trad_origen.rangos, fds_sticks, buffer, pcb) != 0 ||
-        escribir_rangos(trad_destino.rangos, fds_sticks, buffer, pcb) != 0)
+    if (leer_rangos(trad_origen.rangos, buffer, pcb) != 0 ||
+        escribir_rangos(trad_destino.rangos, buffer, pcb) != 0)
         resultado = MEM_ERROR;
 
     free(buffer);
@@ -248,7 +248,7 @@ static t_mem_status ejecutar_copy_mem(t_instruccion_decodificada inst, t_PCB *pc
 // Dispatch
 // ============================================================================
 
-t_mem_status execute(t_instruccion_decodificada instruccion, t_PCB *pcb, int *fds_sticks)
+t_mem_status execute(t_instruccion_decodificada instruccion, t_PCB *pcb)
 {
     switch (instruccion.tipo)
     {
@@ -273,13 +273,13 @@ t_mem_status execute(t_instruccion_decodificada instruccion, t_PCB *pcb, int *fd
         return MEM_OK;
 
     case INST_MOV_IN:
-        return ejecutar_mov_in(instruccion, pcb, fds_sticks);
+        return ejecutar_mov_in(instruccion, pcb);
 
     case INST_MOV_OUT:
-        return ejecutar_mov_out(instruccion, pcb, fds_sticks);
+        return ejecutar_mov_out(instruccion, pcb);
 
     case INST_COPY_MEM:
-        return ejecutar_copy_mem(instruccion, pcb, fds_sticks);
+        return ejecutar_copy_mem(instruccion, pcb);
 
     default:
         log_debug(logger, "## PID: %d - Instruccion no implementada: %d", pcb->PID, instruccion.tipo);

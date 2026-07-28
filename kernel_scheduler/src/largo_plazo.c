@@ -138,6 +138,15 @@ void finalizar_proceso(t_PCB *pcb, const char *motivo)
 
     log_info(logger, "## (%d) finalizó su ejecución con motivo de %s", pcb->PID, motivo);
 
+    // Va después de pasarlo a TERMINADO: recién ahí el proceso dejó de ser candidato a
+    // nada y se le pueden entregar sus mutex a los que estaban esperando. Los desbloqueos
+    // se hacen acá afuera porque mutex_liberar_todos_de() devuelve con su registro
+    // liberado justamente para poder llamar a desbloquear_proceso() sin anidar locks.
+    t_list *habilitados = mutex_liberar_todos_de(pcb);
+    for (int i = 0; i < list_size(habilitados); i++)
+        desbloquear_proceso(list_get(habilitados, i));
+    list_destroy(habilitados);
+
     // Fuera de todo lock: km_finalizar_proceso hace un round-trip contra Kernel Memory.
     km_finalizar_proceso(pcb->PID);
 

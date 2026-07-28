@@ -445,10 +445,7 @@ void *loop_escuchar_cpu(void *arg)
             // no llegó a consumir su turno.
             if (debia_desalojar && motivo == INT_COMPACTACION)
             {
-                quitar_proceso_de_estado_por_pid(pcb->estado, pcb->PID);
-                pcb->estado = LISTO;
-                agregar_proceso_a_estado_al_frente(LISTO, pcb);
-                log_info(logger, "## (%d) Pasa del estado EXEC al estado READY", pcb->PID);
+                cambiar_estado_al_frente(pcb, LISTO);
             }
             else
             {
@@ -579,39 +576,56 @@ void registrar_cpu_interrupt(int fd, const char *id_cpu)
 
 void desregistrar_cpu(t_cpu_context *cpu)
 {
+    // El contexto NO se libera y NO se saca de listado_cpus: se marca desconectado
+    // poniendo sus dos fds en -1.
+    //
+    // Hay punteros crudos a este contexto viviendo en otros hilos y no hay forma de
+    // avisarles: el mas claro es el timer de quantum, que guarda el `cpu` y recien lo
+    // usa despues de dormir el quantum entero. Si la CPU se caia en esa ventana, el
+    // free() de aca convertia el pthread_mutex_lock(&cpu->mutex) de esperar_quantum()
+    // en un use-after-free. Como los contextos se indexan por id_cpu y son un puñado,
+    // dejarlos vivos cuesta nada y ademas los reusa obtener_o_crear_cpu() si esa misma
+    // CPU vuelve a conectarse.
+    //
+    // Con los fds en -1 el contexto deja de ser elegible: buscar_cpu_libre() los exige
+    // >= 0, y esperar_quantum() ve pcb == NULL y se descarta solo.
     pthread_mutex_lock(&mutex_listado_cpus);
-    list_remove_element(listado_cpus, cpu);
-    pthread_mutex_unlock(&mutex_listado_cpus);
-
     pthread_mutex_lock(&cpu->mutex);
+
     t_PCB *huerfano = cpu->pcb;
+    bool debia_desalojar = cpu->desalojo_pendiente;
+
+    int fd_dispatch = cpu->fd_dispatch;
+    int fd_interrupt = cpu->fd_interrupt;
+
     cpu->pcb = NULL;
     cpu->estado = CPU_LIBRE;
-    bool debia_desalojar = cpu->desalojo_pendiente;
     cpu->desalojo_pendiente = false;
+    cpu->motivo_interrupcion = INT_NINGUNA;
+    cpu->fd_dispatch = -1;
+    cpu->fd_interrupt = -1;
+
     pthread_mutex_unlock(&cpu->mutex);
+    pthread_mutex_unlock(&mutex_listado_cpus);
+
+    // Los close() van afuera del lock: son syscalls y nadie mas puede tocar esos fds,
+    // que ya no estan publicados en el contexto.
+    if (fd_dispatch >= 0)
+        close(fd_dispatch);
+    if (fd_interrupt >= 0)
+        close(fd_interrupt);
 
     // El proceso que estaba corriendo no tiene la culpa de que se haya caído la CPU:
     // vuelve al frente de LISTO para que lo tome otra.
     if (huerfano != NULL)
     {
-        quitar_proceso_de_estado_por_pid(huerfano->estado, huerfano->PID);
-        huerfano->estado = LISTO;
-        agregar_proceso_a_estado_al_frente(LISTO, huerfano);
+        cambiar_estado_al_frente(huerfano, LISTO);
         log_info(logger, "## (%d) Vuelve a READY porque se cayó la CPU que lo ejecutaba", huerfano->PID);
     }
 
     // Si alguien estaba esperando su desalojo, esta CPU ya no va a contestar nunca.
     if (debia_desalojar)
         notificar_desalojo_completado();
-
-    if (cpu->fd_dispatch >= 0)
-        close(cpu->fd_dispatch);
-    if (cpu->fd_interrupt >= 0)
-        close(cpu->fd_interrupt);
-
-    free(cpu->id_cpu);
-    free(cpu);
 
     notificar_planificador();
 }

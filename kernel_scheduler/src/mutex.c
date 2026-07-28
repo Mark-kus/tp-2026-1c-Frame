@@ -118,3 +118,48 @@ t_PCB *mutex_unlock(const char *nombre, t_PCB *pcb)
 
     return siguiente;
 }
+
+t_list *mutex_liberar_todos_de(t_PCB *pcb)
+{
+    t_list *habilitados = list_create();
+
+    if (pcb == NULL || listado_mutex == NULL)
+        return habilitados;
+
+    // A diferencia del resto del archivo, acá se loguea con el registro tomado: diferir
+    // los logs obligaría a copiarse los nombres de mutex a una estructura aparte, y la
+    // finalización de un proceso es un camino frío (no compite con nada).
+    pthread_mutex_lock(&mutex_registro);
+
+    for (int i = 0; i < list_size(listado_mutex); i++)
+    {
+        t_mutex *mutex = list_get(listado_mutex, i);
+
+        // Caso 1: estaba esperando este mutex. Sale de la cola para que un unlock
+        // posterior no se lo entregue a un proceso ya terminado.
+        list_remove_element(mutex->procesos_bloqueados->elements, pcb);
+
+        // Caso 2: lo tenía tomado. Se libera y pasa al primero que estuviera esperando.
+        if (mutex->duenio_actual != pcb)
+            continue;
+
+        t_PCB *siguiente = queue_is_empty(mutex->procesos_bloqueados)
+                               ? NULL
+                               : queue_pop(mutex->procesos_bloqueados);
+
+        mutex->duenio_actual = siguiente;
+        mutex->estado = (siguiente == NULL) ? 1 : 0;
+
+        log_mutex_liberado(pcb->PID, mutex->nombre);
+
+        if (siguiente != NULL)
+        {
+            log_mutex_tomado(siguiente->PID, mutex->nombre);
+            list_add(habilitados, siguiente);
+        }
+    }
+
+    pthread_mutex_unlock(&mutex_registro);
+
+    return habilitados;
+}

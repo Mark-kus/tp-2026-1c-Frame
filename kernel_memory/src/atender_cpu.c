@@ -101,20 +101,22 @@ void *atender_cpu(void *fd_conexion_ptr)
             memcpy(&pid, paquete->buffer->stream, sizeof(uint32_t));
 
             t_registros registros = gestor_contexto_obtener(pid);
-            t_tabla_segmentos segmentos_del_pid = {0};
-            segmentos_del_pid.entradas = list_create();
-            obtener_segmentos_por_pid(tabla_de_segmentos, pid, segmentos_del_pid.entradas);
-            segmentos_del_pid.cantidad = list_size(segmentos_del_pid.entradas);
+
+            // Se usa una t_list local y no un t_tabla_segmentos: ese struct describe el
+            // formato de red (array plano), no la estructura de trabajo de este modulo.
+            t_list *segmentos_del_pid = list_create();
+            obtener_segmentos_por_pid(tabla_de_segmentos, pid, segmentos_del_pid);
+            uint32_t cantidad_segmentos = (uint32_t)list_size(segmentos_del_pid);
 
             // Payload: [t_registros][uint32_t cantidad_segmentos][t_segmento × cantidad]
-            uint32_t bytes_segmentos = segmentos_del_pid.cantidad * sizeof(t_segmento);
+            uint32_t bytes_segmentos = cantidad_segmentos * sizeof(t_segmento);
             uint32_t tam_paquete = sizeof(t_registros) + sizeof(uint32_t) + bytes_segmentos;
 
             void *stream_resp = malloc(tam_paquete);
             if (stream_resp == NULL)
             {
                 log_error(logger, "Error al alocar respuesta de contexto para PID %u", pid);
-                list_destroy(segmentos_del_pid.entradas);
+                list_destroy(segmentos_del_pid);
                 eliminar_paquete(paquete);
                 close(fd_conexion);
                 return NULL;
@@ -123,21 +125,23 @@ void *atender_cpu(void *fd_conexion_ptr)
             char *cursor = stream_resp;
             memcpy(cursor, &registros, sizeof(t_registros));
             cursor += sizeof(t_registros);
-            memcpy(cursor, &segmentos_del_pid.cantidad, sizeof(uint32_t));
+            memcpy(cursor, &cantidad_segmentos, sizeof(uint32_t));
             cursor += sizeof(uint32_t);
 
-            // Los segmentos van uno por uno: `entradas` es una t_list (nodos enlazados),
-            // no un array plano, asi que copiarla de una sola vez mandaria punteros.
-            for (uint32_t i = 0; i < segmentos_del_pid.cantidad; i++)
+            // Los segmentos van uno por uno: la t_list son nodos enlazados, asi que
+            // copiarla de una sola vez mandaria punteros. Cada t_segmento lleva su
+            // id_segmento, que es con lo que la MMU de la CPU los busca (la posicion
+            // en el array no significa nada: la tabla puede tener huecos por MEM_FREE).
+            for (uint32_t i = 0; i < cantidad_segmentos; i++)
             {
-                t_segmento *segmento = list_get(segmentos_del_pid.entradas, i);
+                t_segmento *segmento = list_get(segmentos_del_pid, i);
                 memcpy(cursor, segmento, sizeof(t_segmento));
                 cursor += sizeof(t_segmento);
             }
 
             // La lista es solo el contenedor del recorrido; los t_segmento siguen
             // siendo de tabla_de_segmentos, asi que se destruye sin liberar elementos.
-            list_destroy(segmentos_del_pid.entradas);
+            list_destroy(segmentos_del_pid);
 
             if (enviar_y_eliminar_paquete(fd_conexion, OP_OK, stream_resp, tam_paquete) <= 0)
             {
@@ -148,7 +152,7 @@ void *atender_cpu(void *fd_conexion_ptr)
             }
 
             log_info(logger, "PID: %u - Contexto enviado al CPU (PC=%u, segmentos=%u)",
-                     pid, registros.PC, segmentos_del_pid.cantidad);
+                     pid, registros.PC, cantidad_segmentos);
             break;
         }
         case OP_GUARDAR_CONTEXTO:
@@ -190,39 +194,40 @@ void *atender_cpu(void *fd_conexion_ptr)
         }
         case OP_MEMORY_LAYOUT_REQUEST:
         {
-            // Respuesta: [uint32_t TAM_MAX][uint32_t cantidad_sticks][uint32_t sizes[]]
-            uint32_t cantidad_sticks = 0;
-            uint32_t *sizes = NULL;
+            // Respuesta: [uint32_t TAM_MAX] + payload de serializar_layout_sticks(),
+            // o sea [uint32 cantidad] y por cada stick [tamanio][puerto][largo_ip][ip].
+            //
+            // La CPU vuelve a pedir esto cada vez que se topa con una dirección física
+            // que no cae en ninguno de los sticks que conoce: así se entera de los que
+            // se enchufaron después de que ella arrancara y se puede conectar sola.
+            uint32_t bytes_sticks = 0;
+            void *layout_sticks = serializar_layout_sticks(tabla_de_sticks, &bytes_sticks);
 
-            obtener_sticks_y_tamanios(tabla_de_sticks, &cantidad_sticks, &sizes);
-            if (sizes == 0 && cantidad_sticks > 0)
+            if (layout_sticks == NULL)
             {
-                log_error(logger, "Error al obtener tamanios de sticks");
+                log_error(logger, "Error al serializar el layout de sticks");
                 eliminar_paquete(paquete);
                 close(fd_conexion);
                 return NULL;
             }
 
-            uint32_t bytes_sticks = cantidad_sticks * sizeof(uint32_t);
-            uint32_t tam_paquete = sizeof(uint32_t) * 2 + bytes_sticks;
-
+            uint32_t tam_paquete = sizeof(uint32_t) + bytes_sticks;
             void *stream = malloc(tam_paquete);
             if (stream == NULL)
             {
                 log_error(logger, "Error al alocar respuesta de layout");
+                free(layout_sticks);
                 eliminar_paquete(paquete);
                 close(fd_conexion);
                 return NULL;
             }
 
-            char *cursor = stream;
-            memcpy(cursor, &TAM_MAX_SEGMENTO, sizeof(uint32_t));
-            cursor += sizeof(uint32_t);
-            memcpy(cursor, &cantidad_sticks, sizeof(uint32_t));
-            cursor += sizeof(uint32_t);
-            if (bytes_sticks > 0)
-                memcpy(cursor, sizes, bytes_sticks);
-            free(sizes);
+            memcpy(stream, &TAM_MAX_SEGMENTO, sizeof(uint32_t));
+            memcpy((char *)stream + sizeof(uint32_t), layout_sticks, bytes_sticks);
+
+            uint32_t cantidad_sticks = 0;
+            memcpy(&cantidad_sticks, layout_sticks, sizeof(uint32_t));
+            free(layout_sticks);
 
             if (enviar_y_eliminar_paquete(fd_conexion, OP_OK, stream, tam_paquete) <= 0)
             {

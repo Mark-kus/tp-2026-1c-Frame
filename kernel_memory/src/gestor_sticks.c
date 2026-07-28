@@ -193,6 +193,60 @@ void obtener_sticks_y_tamanios(t_list *lista, uint32_t *out_cantidad, uint32_t *
         *out_sizes = sizes;
 }
 
+void *serializar_layout_sticks(t_list *lista, uint32_t *out_size)
+{
+    pthread_mutex_lock(&mutex_lista);
+
+    uint32_t cantidad = (uint32_t)list_size(lista);
+
+    // Primera pasada: cuánto ocupa. La IP es de largo variable, así que va con prefijo
+    // de longitud como el resto de los strings del protocolo.
+    uint32_t total = sizeof(uint32_t);
+    for (uint32_t i = 0; i < cantidad; i++)
+    {
+        t_stick *stick = list_get(lista, i);
+        total += sizeof(uint32_t) * 3 + (uint32_t)strlen(stick->ip);
+    }
+
+    void *payload = malloc(total);
+    if (payload == NULL)
+    {
+        pthread_mutex_unlock(&mutex_lista);
+        if (out_size != NULL)
+            *out_size = 0;
+        return NULL;
+    }
+
+    char *cursor = payload;
+    memcpy(cursor, &cantidad, sizeof(uint32_t));
+    cursor += sizeof(uint32_t);
+
+    for (uint32_t i = 0; i < cantidad; i++)
+    {
+        t_stick *stick = list_get(lista, i);
+
+        uint32_t tamanio = (uint32_t)stick->tamanio;
+        uint32_t puerto = (uint32_t)stick->puerto;
+        uint32_t largo_ip = (uint32_t)strlen(stick->ip);
+
+        memcpy(cursor, &tamanio, sizeof(uint32_t));
+        cursor += sizeof(uint32_t);
+        memcpy(cursor, &puerto, sizeof(uint32_t));
+        cursor += sizeof(uint32_t);
+        memcpy(cursor, &largo_ip, sizeof(uint32_t));
+        cursor += sizeof(uint32_t);
+        memcpy(cursor, stick->ip, largo_ip);
+        cursor += largo_ip;
+    }
+
+    pthread_mutex_unlock(&mutex_lista);
+
+    if (out_size != NULL)
+        *out_size = total;
+
+    return payload;
+}
+
 /**
  * @brief Se encarga de mapear las direcciones globales a los sticks correspondientes
  * y fragmentar el movimiento si el segmento se cruza de sticks.

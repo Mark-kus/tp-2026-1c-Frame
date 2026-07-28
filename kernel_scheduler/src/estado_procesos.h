@@ -52,15 +52,19 @@ void bloquear_listado_procesos(void);
 void desbloquear_listado_procesos(void);
 
 /**
- * Descripción: Inserta un proceso al FRENTE de la cola de un estado, en vez de al final.
+ * Descripción: Igual que cambiar_estado(), pero inserta al FRENTE de la cola destino.
  * Lo usan los desalojos involuntarios (compactación, caída de una CPU): el proceso no
  * consumió su turno, así que vuelve a la cabeza y no al fondo de la cola.
  *
- * @param estado Cola de estado destino.
- * @param pcb Proceso a agregar.
+ * Reemplaza al viejo trío "quitar + pcb->estado = X + agregar_al_frente" que hacían a
+ * mano tres callers distintos: al no ser atómico, dejaba al PCB publicado en una lista
+ * con el campo `estado` apuntando a otra.
+ *
+ * @param pcb Proceso a mover.
+ * @param nuevo_estado Estado destino.
  * @return 0 si la operación fue exitosa, -1 en caso de error.
  */
-int agregar_proceso_a_estado_al_frente(t_estado_proceso estado, t_PCB *pcb);
+int cambiar_estado_al_frente(t_PCB *pcb, t_estado_proceso nuevo_estado);
 
 /**
  * Descripción: Registra en el log la toma de un mutex por parte de un proceso.
@@ -100,15 +104,14 @@ void listado_procesos_init(void);
  */
 int agregar_proceso_a_estado(t_estado_proceso estado, t_PCB *pcb);
 
-/**
- * Descripción: Busca y elimina un proceso de la lista correspondiente
- * al estado indicado utilizando su PID.
+/*
+ * NOTA: quitar_proceso_de_estado_por_pid() ya no es parte de la API.
  *
- * @param estado Estado donde se buscará el proceso.
- * @param pid PID del proceso a remover.
- * @return 0 si el proceso fue removido correctamente, -1 en caso de error.
+ * Era la mitad de una transición, y exponerla invitaba a escribir
+ * "quitar + pcb->estado = X + agregar", que no es atómico. Si necesitás mover un
+ * proceso, usá cambiar_estado() / cambiar_estado_al_frente() / mover_a_estado(): las
+ * tres hacen todo bajo un único lock.
  */
-int quitar_proceso_de_estado_por_pid(t_estado_proceso estado, uint32_t pid);
 
 /**
  * Descripción: Cambia el estado de un proceso removiéndolo de la lista

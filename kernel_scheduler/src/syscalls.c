@@ -142,9 +142,7 @@ static void redespachar_mismo_cpu(t_cpu_context *cpu, t_PCB *pcb)
     // vuelve al frente de LISTO y la CPU queda libre.
     if (esta_pausado())
     {
-        quitar_proceso_de_estado_por_pid(pcb->estado, pcb->PID);
-        pcb->estado = LISTO;
-        agregar_proceso_a_estado_al_frente(LISTO, pcb);
+        cambiar_estado_al_frente(pcb, LISTO);
         liberar_cpu(cpu);
         return;
     }
@@ -376,7 +374,11 @@ static void *hilo_sleep(void *arg)
     t_io_context *io = buscar_io_libre(ROLE_IO_SLEEP);
     if (io == NULL)
     {
+        // Igual que en hilo_stdin/hilo_stdout: si no se puede hacer la IO hay que
+        // sacarlo de BLOCK igual. Sin esto el proceso se queda bloqueado para siempre
+        // (se suspende por timeout y no vuelve nunca, porque nadie lo va a desbloquear).
         log_error(logger, "## (%d) No hay módulo IO de tipo SLEEP conectado/libre", info->pcb->PID);
+        desbloquear_proceso(info->pcb);
         free(info);
         return NULL;
     }
@@ -450,14 +452,18 @@ static void manejar_init_proc(t_PCB *padre, t_solicitud_syscall *solicitud)
 
 static void manejar_mem_alloc(t_PCB *pcb, t_solicitud_syscall *solicitud)
 {
-    if (solicitud->cantidad_argumentos < 1)
+    // MEM_ALLOC (Id del Segmento, Tamaño): los dos vienen como literales del
+    // pseudocodigo, igual que el id de MEM_FREE. El id lo elige el programa, NO el
+    // Scheduler: si lo autogeneraramos, el sid de un MEM_ALLOC no coincidiria con el
+    // del MEM_FREE que lo libera.
+    if (solicitud->cantidad_argumentos < 2)
     {
-        log_error(logger, "## (%d) MEM_ALLOC sin tamaño", pcb->PID);
+        log_error(logger, "## (%d) MEM_ALLOC necesita id de segmento y tamaño", pcb->PID);
         return;
     }
 
-    uint32_t tamanio = (uint32_t)string_a_entero(solicitud->argumentos[0]);
-    uint32_t sid = pcb->proximo_sid;
+    uint32_t sid = (uint32_t)string_a_entero(solicitud->argumentos[0]);
+    uint32_t tamanio = (uint32_t)string_a_entero(solicitud->argumentos[1]);
 
     if (!km_crear_segmento(pcb->PID, sid, tamanio))
     {
@@ -467,7 +473,6 @@ static void manejar_mem_alloc(t_PCB *pcb, t_solicitud_syscall *solicitud)
         return;
     }
 
-    pcb->proximo_sid++;
     log_info(logger, "## (%d) MEM_ALLOC - Segmento: %u - Tamaño: %u", pcb->PID, sid, tamanio);
 }
 

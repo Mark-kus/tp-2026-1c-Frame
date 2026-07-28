@@ -11,11 +11,14 @@ static pthread_mutex_t mutex_timers_suspension = PTHREAD_MUTEX_INITIALIZER;
 // todos: nunca se toma teniendo otro.
 static pthread_mutex_t mutex_desuspension = PTHREAD_MUTEX_INITIALIZER;
 
+// Sin campo `pthread_t`: el hilo del timer es dueño de esta struct y puede liberarla
+// apenas arranca, asi que guardar su tid ACA adentro era escribir en memoria ya
+// liberada (pthread_create escribe el tid despues de largar el hilo). El tid vive en el
+// stack de crear_timer_suspension(), que es el unico que lo necesita.
 typedef struct
 {
     uint32_t pid;
     t_PCB *pcb;
-    pthread_t timer;
 } t_timer_suspension;
 
 static t_timer_suspension *quitar_timer_de_lista_por_pid(uint32_t pid)
@@ -121,7 +124,8 @@ void crear_timer_suspension(t_PCB *pcb)
     list_add(timers_suspension, timer_suspension);
     pthread_mutex_unlock(&mutex_timers_suspension);
 
-    if (pthread_create(&timer_suspension->timer, NULL, rutina_timer_suspension, timer_suspension) != 0)
+    pthread_t hilo_timer;
+    if (pthread_create(&hilo_timer, NULL, rutina_timer_suspension, timer_suspension) != 0)
     {
         log_error(logger, "No se pudo crear el timer de suspension para el proceso %d", pcb->PID);
         pthread_mutex_lock(&mutex_timers_suspension);
@@ -140,8 +144,11 @@ void crear_timer_suspension(t_PCB *pcb)
         return;
     }
 
-    pthread_detach(timer_suspension->timer);
+    pthread_detach(hilo_timer);
 
+    // OJO: a partir del pthread_create() de arriba, `timer_suspension` puede haber sido
+    // liberado por su propio hilo. No se lo puede volver a desreferenciar; por eso el
+    // PID se loguea desde `pcb`, que es del caller.
     log_info(logger, "## (%d) Se creo el timer de suspension", pcb->PID);
 }
 

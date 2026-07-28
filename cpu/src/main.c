@@ -2,20 +2,39 @@
 
 t_log *logger;
 
-// Pide a kernel_memory el layout: [TAM_MAX][cantidad_sticks][sizes[]].
-// Retorna 0 en éxito y completa *out_tam_max, *out_sizes (malloc'd) y *out_cantidad.
-static int solicitar_layout(int fd_memory, uint32_t *out_tam_max, uint32_t **out_sizes, uint32_t *out_cantidad)
+// Un stick tal como lo describe Kernel Memory en el layout, antes de que nos
+// conectemos a él.
+typedef struct
 {
-    // Request sin payload significativo (mandamos un byte cualquiera para respetar el formato)
+    uint32_t tamanio;
+    uint32_t puerto;
+    char *ip;
+} t_stick_remoto;
+
+// Socket contra Kernel Memory. Lo necesita el refresco de layout, que dispara la MMU.
+static int fd_memory_global = -1;
+
+static void destruir_stick_remoto(void *ptr)
+{
+    t_stick_remoto *remoto = ptr;
+    free(remoto->ip);
+    free(remoto);
+}
+
+// Pide a kernel_memory el layout:
+//   [uint32 TAM_MAX][uint32 cantidad] + por stick [tamanio][puerto][largo_ip][ip]
+// Devuelve una lista de t_stick_remoto* (destruir con destruir_stick_remoto) o NULL.
+static t_list *solicitar_layout(int fd_memory, uint32_t *out_tam_max)
+{
     uint32_t *dummy = malloc(sizeof(uint32_t));
     if (dummy == NULL)
-        return -1;
+        return NULL;
     *dummy = 0;
 
     if (enviar_y_eliminar_paquete(fd_memory, OP_MEMORY_LAYOUT_REQUEST, dummy, sizeof(uint32_t)) == -1)
     {
         log_error(logger, "## Error al enviar OP_MEMORY_LAYOUT_REQUEST");
-        return -1;
+        return NULL;
     }
 
     t_paquete *respuesta = recibir_paquete_socket(fd_memory);
@@ -24,73 +43,165 @@ static int solicitar_layout(int fd_memory, uint32_t *out_tam_max, uint32_t **out
         log_error(logger, "## Error al recibir layout de kernel_memory");
         if (respuesta)
             eliminar_paquete(respuesta);
-        return -1;
-    }
-
-    if (respuesta->buffer->size < sizeof(uint32_t) * 2)
-    {
-        log_error(logger, "## Payload de layout demasiado chico (%u bytes)", respuesta->buffer->size);
-        eliminar_paquete(respuesta);
-        return -1;
+        return NULL;
     }
 
     char *cursor = respuesta->buffer->stream;
+    uint32_t restante = respuesta->buffer->size;
+
+    if (restante < sizeof(uint32_t) * 2)
+    {
+        log_error(logger, "## Payload de layout demasiado chico (%u bytes)", restante);
+        eliminar_paquete(respuesta);
+        return NULL;
+    }
+
+    uint32_t cantidad = 0;
     memcpy(out_tam_max, cursor, sizeof(uint32_t));
     cursor += sizeof(uint32_t);
-    memcpy(out_cantidad, cursor, sizeof(uint32_t));
+    memcpy(&cantidad, cursor, sizeof(uint32_t));
     cursor += sizeof(uint32_t);
+    restante -= sizeof(uint32_t) * 2;
 
-    uint32_t bytes_esperados = sizeof(uint32_t) * 2 + (*out_cantidad) * sizeof(uint32_t);
-    if (respuesta->buffer->size < bytes_esperados)
-    {
-        log_error(logger, "## Payload de layout truncado");
-        eliminar_paquete(respuesta);
-        return -1;
-    }
+    t_list *remotos = list_create();
 
-    if (*out_cantidad > 0)
+    for (uint32_t i = 0; i < cantidad; i++)
     {
-        *out_sizes = malloc((*out_cantidad) * sizeof(uint32_t));
-        if (*out_sizes == NULL)
+        uint32_t tamanio, puerto, largo_ip;
+
+        if (restante < sizeof(uint32_t) * 3)
         {
+            log_error(logger, "## Payload de layout truncado en el stick %u", i);
+            list_destroy_and_destroy_elements(remotos, destruir_stick_remoto);
             eliminar_paquete(respuesta);
-            return -1;
+            return NULL;
         }
-        memcpy(*out_sizes, cursor, (*out_cantidad) * sizeof(uint32_t));
-    }
-    else
-    {
-        *out_sizes = NULL;
+
+        memcpy(&tamanio, cursor, sizeof(uint32_t));
+        cursor += sizeof(uint32_t);
+        memcpy(&puerto, cursor, sizeof(uint32_t));
+        cursor += sizeof(uint32_t);
+        memcpy(&largo_ip, cursor, sizeof(uint32_t));
+        cursor += sizeof(uint32_t);
+        restante -= sizeof(uint32_t) * 3;
+
+        if (restante < largo_ip)
+        {
+            log_error(logger, "## IP truncada en el layout del stick %u", i);
+            list_destroy_and_destroy_elements(remotos, destruir_stick_remoto);
+            eliminar_paquete(respuesta);
+            return NULL;
+        }
+
+        t_stick_remoto *remoto = malloc(sizeof(t_stick_remoto));
+        remoto->tamanio = tamanio;
+        remoto->puerto = puerto;
+        remoto->ip = malloc(largo_ip + 1);
+        memcpy(remoto->ip, cursor, largo_ip);
+        remoto->ip[largo_ip] = '\0';
+        cursor += largo_ip;
+        restante -= largo_ip;
+
+        list_add(remotos, remoto);
     }
 
     eliminar_paquete(respuesta);
-    return 0;
+    return remotos;
 }
 
-// Construye la lista de t_stick_info a partir de los sizes reportados por kernel_memory.
-// Calcula inicio_global acumulado (stick 0 arranca en 0, stick 1 en size_0, etc.).
-static t_list *construir_stick_info(uint32_t *sizes, uint32_t cantidad)
+// Arma el layout que usa la MMU a partir de lo que reportó Kernel Memory, conectándose
+// a los sticks que todavía no conocíamos y reusando los sockets de los que sí.
+//
+// El índice del stick en el layout es estable: agregar_stick() de Kernel Memory siempre
+// appendea al final, así que el stick i de hoy es el stick i de siempre y su base_global
+// no cambia. Por eso alcanza con mmu_fd_de_stick(i) para saber si ya estábamos conectados.
+static t_list *construir_layout(t_list *remotos)
 {
     t_list *lista = list_create();
-    if (lista == NULL)
-        return NULL;
-
     uint32_t acumulado = 0;
-    for (uint32_t i = 0; i < cantidad; i++)
+
+    for (int i = 0; i < list_size(remotos); i++)
     {
-        t_stick_info *info = malloc(sizeof(t_stick_info));
-        if (info == NULL)
+        t_stick_remoto *remoto = list_get(remotos, i);
+
+        int fd = mmu_fd_de_stick(i);
+        if (fd < 0)
         {
-            list_destroy_and_destroy_elements(lista, free);
-            return NULL;
+            char puerto_str[16];
+            snprintf(puerto_str, sizeof(puerto_str), "%u", remoto->puerto);
+
+            fd = crear_conexion(remoto->ip, puerto_str);
+            if (fd == -1)
+            {
+                log_error(logger, "## No se pudo conectar al Memory Stick %d (%s:%u)",
+                          i, remoto->ip, remoto->puerto);
+                list_destroy_and_destroy_elements(lista, free);
+                return NULL;
+            }
+
+            if (_realizar_handshake_cliente(fd, ROLE_CPU) == -1)
+            {
+                log_error(logger, "## Handshake fallido con el Memory Stick %d (%s:%u)",
+                          i, remoto->ip, remoto->puerto);
+                close(fd);
+                list_destroy_and_destroy_elements(lista, free);
+                return NULL;
+            }
+
+            log_info(logger, "## Conectado al Memory Stick %d (%s:%u, %u bytes)",
+                     i, remoto->ip, remoto->puerto, remoto->tamanio);
         }
-        info->stick_id = (int)i;
+
+        t_stick_info *info = malloc(sizeof(t_stick_info));
+        info->stick_id = i;
+        info->fd = fd;
         info->inicio_global = acumulado;
-        info->tamano = sizes[i];
+        info->tamano = remoto->tamanio;
         list_add(lista, info);
-        acumulado += sizes[i];
+
+        acumulado += remoto->tamanio;
     }
+
     return lista;
+}
+
+// Re-pide el layout y actualiza la MMU. Devuelve true si cambió algo.
+// La MMU la llama cuando se topa con una dirección física que no cae en ningún stick
+// conocido, que es justo lo que pasa cuando alguien enchufa un Memory Stick nuevo.
+static bool refrescar_layout(void)
+{
+    uint32_t tam_max = 0;
+    t_list *remotos = solicitar_layout(fd_memory_global, &tam_max);
+    if (remotos == NULL)
+        return false;
+
+    int conocidos = mmu_cantidad_sticks();
+    int reportados = list_size(remotos);
+
+    if (reportados == conocidos)
+    {
+        list_destroy_and_destroy_elements(remotos, destruir_stick_remoto);
+        return false;
+    }
+
+    if (reportados < conocidos)
+    {
+        // Un stick se desconectó: Kernel Memory ya avisó corrupción y el sistema está
+        // yendo a BSOD. No se toca el layout para no quedar con fds cerrados a mitad.
+        log_warning(logger, "## Kernel Memory reporta menos sticks (%d) de los que conocíamos (%d); no se actualiza el layout",
+                    reportados, conocidos);
+        list_destroy_and_destroy_elements(remotos, destruir_stick_remoto);
+        return false;
+    }
+
+    t_list *layout = construir_layout(remotos);
+    list_destroy_and_destroy_elements(remotos, destruir_stick_remoto);
+
+    if (layout == NULL)
+        return false;
+
+    mmu_actualizar_sticks(layout);
+    return true;
 }
 
 int main(int argc, char *argv[])
@@ -120,23 +231,14 @@ int main(int argc, char *argv[])
 
     char *ip_scheduler = config_get_required(configuracion, "IP_KERNEL_SCHEDULER");
     char *ip_memory = config_get_required(configuracion, "IP_KERNEL_MEMORY");
-    char *ip_stick = config_get_required(configuracion, "IP_MEMORY_STICK");
     char *puerto_scheduler = config_get_required(configuracion, "PORT_KERNEL_SCHEDULER");
     char *puerto_scheduler_int = config_get_required(configuracion, "PORT_KERNEL_SCHEDULER_INT");
     char *puerto_memory = config_get_required(configuracion, "PORT_KERNEL_MEMORY");
-    char *puertos_sticks_csv = config_get_required(configuracion, "PORTS_MEMORY_STICK");
 
-    // Parsear CSV de puertos de sticks
-    char **puertos_sticks = string_split(puertos_sticks_csv, ",");
-    int cantidad_sticks = 0;
-    while (puertos_sticks[cantidad_sticks] != NULL)
-        cantidad_sticks++;
-
-    if (cantidad_sticks == 0)
-    {
-        log_error(logger, "## PORTS_MEMORY_STICK vacío en config");
-        abort();
-    }
+    // IP_MEMORY_STICK y PORTS_MEMORY_STICK ya no se leen: la ubicación de los sticks la
+    // dicta Kernel Memory en el layout. Sacarlos del config era la única forma de poder
+    // conectarse a un stick enchufado después de que esta CPU arrancara, y de paso
+    // elimina el supuesto de que todos los sticks viven en la misma IP.
 
     int fd_scheduler = crear_conexion(ip_scheduler, puerto_scheduler);
     if (fd_scheduler == -1)
@@ -178,57 +280,37 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    // Pedirle a kernel_memory el layout (TAM_MAX_SEGMENTO + sizes de sticks)
+    fd_memory_global = fd_memory;
+
+    // Layout inicial: TAM_MAX_SEGMENTO + los sticks que Kernel Memory tenga registrados
+    // en este momento, con su ip y su puerto. Si todavía no hay ninguno no pasa nada: en
+    // cuanto aparezca uno y un proceso lo toque, la MMU dispara el refresco.
     uint32_t tam_max_segmento = 0;
-    uint32_t *sizes_sticks = NULL;
-    uint32_t cantidad_sticks_km = 0;
-    if (solicitar_layout(fd_memory, &tam_max_segmento, &sizes_sticks, &cantidad_sticks_km) == -1)
+    t_list *remotos = solicitar_layout(fd_memory, &tam_max_segmento);
+    if (remotos == NULL)
     {
         log_error(logger, "## No se pudo obtener el layout de memoria");
         abort();
     }
 
-    if (cantidad_sticks_km != (uint32_t)cantidad_sticks)
-    {
-        log_error(logger, "## Mismatch: cpu.config lista %d sticks pero kernel_memory reporta %u registrados",
-                  cantidad_sticks, cantidad_sticks_km);
-        abort();
-    }
+    log_info(logger, "## Layout recibido: TAM_MAX_SEGMENTO=%u, sticks=%d", tam_max_segmento, list_size(remotos));
 
-    log_info(logger, "## Layout recibido: TAM_MAX_SEGMENTO=%u, sticks=%u", tam_max_segmento, cantidad_sticks_km);
+    mmu_init(list_create(), tam_max_segmento);
 
-    // Inicializar MMU con los sticks
-    t_list *sticks_info = construir_stick_info(sizes_sticks, cantidad_sticks_km);
-    free(sizes_sticks);
+    t_list *sticks_info = construir_layout(remotos);
+    list_destroy_and_destroy_elements(remotos, destruir_stick_remoto);
+
     if (sticks_info == NULL)
     {
-        log_error(logger, "## No se pudo construir info de sticks");
+        log_error(logger, "## No se pudo conectar a los Memory Sticks del layout inicial");
         abort();
     }
-    mmu_init(sticks_info, tam_max_segmento);
 
-    // Conectar a cada stick usando los puertos de la config
-    int *fds_sticks = malloc(cantidad_sticks * sizeof(int));
-    if (fds_sticks == NULL)
-        abort();
+    mmu_actualizar_sticks(sticks_info);
 
-    for (int i = 0; i < cantidad_sticks; i++)
-    {
-        fds_sticks[i] = crear_conexion(ip_stick, puertos_sticks[i]);
-        if (fds_sticks[i] == -1)
-        {
-            log_error(logger, "## Error: No se pudo conectar al Memory Stick %d (puerto %s)", i, puertos_sticks[i]);
-            abort();
-        }
-        if (_realizar_handshake_cliente(fds_sticks[i], ROLE_CPU) == -1)
-        {
-            log_error(logger, "## Handshake fallido con Memory Stick %d", i);
-            abort();
-        }
-        log_info(logger, "## Conectado a Memory Stick %d (puerto %s)", i, puertos_sticks[i]);
-    }
-
-    string_array_destroy(puertos_sticks);
+    // A partir de acá la MMU se auto-repara: si traduce una dirección que no cae en
+    // ningún stick conocido, vuelve a pedir el layout y se conecta a lo que falte.
+    mmu_set_refresco_layout(refrescar_layout);
 
     // Hilo dedicado a escuchar interrupciones del Scheduler
     iniciar_listener_interrupciones(fd_scheduler_int);
@@ -286,7 +368,7 @@ int main(int argc, char *argv[])
         interrupt_drenar();
         interrupt_set_pid_actual(pid);
 
-        t_motivo_retorno motivo = ejecutar_ciclo(&pcb, fd_memory, fds_sticks, cantidad_sticks, fd_scheduler);
+        t_motivo_retorno motivo = ejecutar_ciclo(&pcb, fd_memory, fd_scheduler);
 
         interrupt_clear_pid_actual();
 
@@ -320,10 +402,8 @@ int main(int argc, char *argv[])
             free(pcb.tabla_segmentos.entradas);
     }
 
-    // Cleanup
-    for (int i = 0; i < cantidad_sticks; i++)
-        close(fds_sticks[i]);
-    free(fds_sticks);
+    // Cleanup. Los sockets de los sticks los cierra mmu_destroy(), que es quien
+    // tiene el layout con sus fds.
     close(fd_memory);
     close(fd_scheduler);
     close(fd_scheduler_int);
