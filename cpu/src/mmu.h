@@ -30,7 +30,8 @@ typedef struct
 {
     int stick_id;              // stick al que hay que enviar la operación
     int fd;                    // socket de ese stick, resuelto por la MMU
-    uint32_t direccion_fisica; // offset local dentro del stick
+    uint32_t direccion_fisica; // offset LOCAL dentro del stick: es lo que espera su protocolo
+    uint32_t direccion_global; // la misma posición en el espacio físico global, para loguear
     uint32_t tamano;           // bytes que caen en este stick
 } t_rango_fisico;
 

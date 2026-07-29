@@ -72,19 +72,27 @@ static int procesar_lectura(int fd, t_paquete *paquete, t_memoria_stick *memoria
     return enviar_y_eliminar_paquete(fd, OP_OK, datos_leidos, cantidad_bytes);
 }
 
-// Notificar tamanio al KM
+// Notificar tamanio y puerto de escucha al KM
 
-int notificar_tamanio_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_memoria)
+int notificar_tamanio_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_memoria, uint32_t puerto_escucha)
 {
-    uint32_t *payload_tamanio = malloc(sizeof(uint32_t));
-    if (payload_tamanio == NULL)
+    // Payload: [uint32 tamanio][uint32 puerto_de_escucha]
+    //
+    // El puerto va explícito porque Kernel Memory NO lo puede deducir: del accept() sólo
+    // saca el puerto EFÍMERO de origen de esta conexión saliente, que no es donde el
+    // stick escucha. Las CPUs se conectan al stick usando lo que KM les reporta en el
+    // layout, así que si acá mandáramos el efímero nunca lo encontrarían.
+    uint32_t *payload = malloc(sizeof(uint32_t) * 2);
+    if (payload == NULL)
     {
         log_error(logger, "No se pudo reservar payload para notificar tamanio");
         return -1;
     }
 
-    *payload_tamanio = tamanio_memoria;
-    if (enviar_y_eliminar_paquete(fd_kernel_memory, OP_AGREGAR_STICK, payload_tamanio, sizeof(uint32_t)) <= 0)
+    payload[0] = tamanio_memoria;
+    payload[1] = puerto_escucha;
+
+    if (enviar_y_eliminar_paquete(fd_kernel_memory, OP_AGREGAR_STICK, payload, sizeof(uint32_t) * 2) <= 0)
     {
         log_error(logger, "No se pudo notificar tamanio al Kernel Memory");
         return -1;
@@ -169,6 +177,42 @@ void atender_tarea(int fd, t_memoria_stick *memoria)
         int resultado = 0;
         switch (paquete->codigo_operacion)
         {
+        case OP_IDENTIFICAR_CPU:
+        {
+            // [largo][id]. Llega apenas la CPU termina el handshake, y es lo único que
+            // nos dice QUÉ CPU se conectó: por el accept() sólo tenemos su socket.
+            uint32_t largo = 0;
+
+            if (paquete->buffer->size < sizeof(uint32_t))
+            {
+                log_error(logger, "OP_IDENTIFICAR_CPU truncado");
+                break;
+            }
+
+            memcpy(&largo, paquete->buffer->stream, sizeof(uint32_t));
+
+            if (paquete->buffer->size < sizeof(uint32_t) + largo)
+            {
+                log_error(logger, "OP_IDENTIFICAR_CPU con id truncado");
+                break;
+            }
+
+            char *id_cpu = malloc(largo + 1);
+            memcpy(id_cpu, (char *)paquete->buffer->stream + sizeof(uint32_t), largo);
+            id_cpu[largo] = '\0';
+
+            log_info(logger, "## CPU %s Conectada", id_cpu);
+            free(id_cpu);
+
+            // OJO: el loop de abajo corta con `resultado <= 0`. Los demás casos dejan
+            // ahí lo que devuelve enviar_ok() (bytes enviados, > 0). Este mensaje no
+            // lleva respuesta, así que hay que marcar el "seguimos" a mano: sin esto el
+            // stick le cerraba el socket a la CPU apenas se identificaba, y la primera
+            // escritura moría con el proceso finalizado por ERROR_CPU.
+            resultado = 1;
+            break;
+        }
+
         case OP_MEMORY_WRITE:
             resultado = procesar_escritura(fd, paquete, memoria);
             break;

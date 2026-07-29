@@ -107,7 +107,8 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    if (notificar_tamanio_a_kernel_memory(fd_kernel_memory, tamanio_memoria) != 0)
+    if (notificar_tamanio_a_kernel_memory(fd_kernel_memory, tamanio_memoria,
+                                          (uint32_t)strtoul(port_memory_stick, NULL, 10)) != 0)
     {
         close(fd_kernel_memory);
         memoria_stick_destruir(memoria);
@@ -168,7 +169,10 @@ int main(int argc, char *argv[])
             continue;
         }
 
-        log_info(logger, "## CPU %d Conectada", fd_cpu);
+        // El log obligatorio "## CPU <ID CPU> Conectada" lo emite atender_sock() cuando
+        // llega OP_IDENTIFICAR_CPU: acá todavía sólo tenemos el fd, que no es el
+        // identificador de la CPU y además cambia en cada corrida.
+        log_debug(logger, "Conexión entrante de una CPU (fd %d)", fd_cpu);
 
         t_atender_args *args_cpu = malloc(sizeof(t_atender_args));
         if (args_cpu == NULL)

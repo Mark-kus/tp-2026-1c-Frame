@@ -12,12 +12,12 @@ void atender_stdout(int fd_conexion, t_paquete *paquete)
         return;
     }
 
-    log_info(logger, "## PID: %d Inicio de IO", paquete_stdout->pid);
+    log_info(logger, "## PID: %d - Inicio de IO", paquete_stdout->pid);
 
-    log_info(logger, "## PID: %d %s", paquete_stdout->pid, paquete_stdout->texto);
+    log_info(logger, "## PID: %d - %s", paquete_stdout->pid, paquete_stdout->texto);
     printf("%s\n", paquete_stdout->texto);
 
-    log_info(logger, "## PID: %d Fin de IO", paquete_stdout->pid);
+    log_info(logger, "## PID: %d - Fin de IO", paquete_stdout->pid);
 
     enviar_fin_io(fd_conexion, paquete_stdout->pid);
 

@@ -20,6 +20,9 @@ extern t_list *tabla_de_sticks;
 extern t_algoritmo ALLOCATION_STRATEGY;
 extern uint32_t TAM_MAX_SEGMENTO;
 
+// Milisegundos a esperar antes de dar por finalizada una compactación.
+extern uint32_t COMPACTION_DELAY;
+
 void *atender_scheduler(void *fd_conexion_ptr);
 
 /**

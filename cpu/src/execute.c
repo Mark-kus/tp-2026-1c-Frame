@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <execute.h>
 #include <mensajes.h>
 
@@ -47,11 +48,17 @@ static int escribir_stick(int fd_stick, uint32_t dir_fisica, uint32_t cantidad, 
     memcpy((char *)stream + sizeof(uint32_t) * 2, datos, cantidad);
 
     if (enviar_y_eliminar_paquete(fd_stick, OP_MEMORY_WRITE, stream, size) == -1)
+    {
+        log_error(logger, "## escribir_stick: falló el envío por fd=%d (%s)", fd_stick, strerror(errno));
         return -1;
+    }
 
     t_paquete *respuesta = recibir_paquete_socket(fd_stick);
     if (respuesta == NULL)
+    {
+        log_error(logger, "## escribir_stick: sin respuesta por fd=%d (%s)", fd_stick, strerror(errno));
         return -1;
+    }
 
     if (respuesta->codigo_operacion != OP_OK)
     {
@@ -87,8 +94,10 @@ static int leer_rangos(t_list *rangos, void *buffer, t_PCB *pcb)
             log_error(logger, "## PID: %u - Error leyendo del stick %d", pcb->PID, r->stick_id);
             return -1;
         }
+        // Se loguea la dirección GLOBAL, no el offset local: dos posiciones de sticks
+        // distintos comparten offset local (las dos serían "0") y el log queda ambiguo.
         log_info(logger, "## PID: %u - Acción: LEER - Dirección Física: %u - Valor: %u",
-                 pcb->PID, r->direccion_fisica, bytes_a_uint((char *)buffer + offset, r->tamano));
+                 pcb->PID, r->direccion_global, bytes_a_uint((char *)buffer + offset, r->tamano));
         offset += r->tamano;
     }
     return 0;
@@ -107,7 +116,7 @@ static int escribir_rangos(t_list *rangos, const void *buffer, t_PCB *pcb)
             return -1;
         }
         log_info(logger, "## PID: %u - Acción: ESCRIBIR - Dirección Física: %u - Valor: %u",
-                 pcb->PID, r->direccion_fisica, bytes_a_uint((const char *)buffer + offset, r->tamano));
+                 pcb->PID, r->direccion_global, bytes_a_uint((const char *)buffer + offset, r->tamano));
         offset += r->tamano;
     }
     return 0;

@@ -27,6 +27,11 @@ void km_cliente_init(int fd)
     km_listo = true;
     pthread_cond_broadcast(&cond_listo);
     pthread_mutex_unlock(&mutex_listo);
+
+    // Log obligatorio del Kernel Scheduler. Va acá y no en el punto donde se abre el
+    // socket porque recién con el handshake hecho y el cliente inicializado la conexión
+    // está realmente establecida, que es lo que el log afirma.
+    log_info(logger, "## Conectado a Kernel Memory");
 }
 
 void km_cliente_esperar_listo(void)

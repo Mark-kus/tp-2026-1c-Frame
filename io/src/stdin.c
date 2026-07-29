@@ -37,11 +37,23 @@ void atender_stdin(int fd_conexion, t_paquete *solicitud_kernel_scheduler) {
         return;
     }
     
-    log_info(logger, "PID: %d - Ingrese %d caracteres:", pid, cantidad_a_leer);
+    log_info(logger, "## PID: %d - Inicio de IO", pid);
+    log_info(logger, "## PID: %d - Ingrese %d caracteres:", pid, cantidad_a_leer);
     //Copiar el input a un buffer del tamaño solicitado (con recorte o padding con \0)
     if (fgets(input, cantidad_a_leer + 1, stdin) == NULL) {
         free(input);
         return;
+    }
+
+    // Si el usuario escribió MÁS de lo pedido, fgets dejó el sobrante en el buffer de
+    // stdin y la próxima lectura se lo comería en vez de pedirle texto de nuevo: se veían
+    // IO que "no preguntaban nada" y contenidos partidos entre dos procesos distintos.
+    // El enunciado pide cortar el contenido al tamaño solicitado, así que el resto de la
+    // línea se descarta.
+    if (strchr(input, '\n') == NULL) {
+        int sobrante;
+        while ((sobrante = getchar()) != '\n' && sobrante != EOF)
+            ;
     }
 
     // Eliminar el '\n' si existe
@@ -67,6 +79,8 @@ void atender_stdin(int fd_conexion, t_paquete *solicitud_kernel_scheduler) {
 
     //Enviar al Kernel Scheduler
     enviar_stdin_al_scheduler(fd_conexion, pid, buffer_final, cantidad_a_leer);
+
+    log_info(logger, "## PID: %d - Fin de IO", pid);
 
     free(input);
     free(buffer_final);

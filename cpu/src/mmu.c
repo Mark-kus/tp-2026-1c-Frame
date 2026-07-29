@@ -185,6 +185,7 @@ t_resultado_traduccion mmu_traducir(t_PCB *pcb, uint32_t dir_logica, uint32_t ta
         r->stick_id = s->stick_id;
         r->fd = s->fd; // el fd viaja con el rango: execute ya no indexa ningun array
         r->direccion_fisica = offset_local;
+        r->direccion_global = cursor; // para el log: el offset local se repite entre sticks
         r->tamano = bytes_aca;
         list_add(rangos, r);
 

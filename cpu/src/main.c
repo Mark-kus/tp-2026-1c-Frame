@@ -14,6 +14,10 @@ typedef struct
 // Socket contra Kernel Memory. Lo necesita el refresco de layout, que dispara la MMU.
 static int fd_memory_global = -1;
 
+// Identificador de esta CPU (argv[2]). Se guarda porque los sticks a los que hay que
+// conectarse pueden aparecer en cualquier momento, mucho después de main().
+static const char *id_cpu_global = NULL;
+
 static void destruir_stick_remoto(void *ptr)
 {
     t_stick_remoto *remoto = ptr;
@@ -148,6 +152,9 @@ static t_list *construir_layout(t_list *remotos)
                 return NULL;
             }
 
+            // El stick necesita el identificador para su log obligatorio de conexión.
+            identificarse_como_cpu(fd, id_cpu_global);
+
             log_info(logger, "## Conectado al Memory Stick %d (%s:%u, %u bytes)",
                      i, remoto->ip, remoto->puerto, remoto->tamanio);
         }
@@ -214,6 +221,7 @@ int main(int argc, char *argv[])
 
     char *path_config = argv[1];
     char *id_cpu = argv[2];
+    id_cpu_global = id_cpu;
 
     t_config *configuracion = config_create(path_config);
     if (configuracion == NULL)
@@ -273,10 +281,18 @@ int main(int argc, char *argv[])
     // El Scheduler ve dos conexiones separadas (despacho e interrupciones) y no tiene
     // forma de saber que son de la misma CPU: se manda el identificador por ambas
     // para que las pueda aparear.
-    if (identificarse_ante_scheduler(fd_scheduler, id_cpu) == -1 ||
-        identificarse_ante_scheduler(fd_scheduler_int, id_cpu) == -1)
+    if (identificarse_como_cpu(fd_scheduler, id_cpu) == -1 ||
+        identificarse_como_cpu(fd_scheduler_int, id_cpu) == -1)
     {
         log_error(logger, "## Error identificándose ante el Scheduler");
+        abort();
+    }
+
+    // Kernel Memory también necesita el identificador para su log obligatorio de
+    // conexión de CPU: por el handshake solo le llega el rol, no quién es.
+    if (identificarse_como_cpu(fd_memory, id_cpu) == -1)
+    {
+        log_error(logger, "## Error identificándose ante Kernel Memory");
         abort();
     }
 

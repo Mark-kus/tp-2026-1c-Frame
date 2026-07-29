@@ -14,8 +14,14 @@ static int enviar_instruccion_memoria(int fd_conexion, uint32_t pid, uint32_t pc
 
     uint32_t size = (uint32_t)(strlen(instruccion_a_enviar) + 1);
 
+    // Retardo configurable que simula el costo de acceder a la memoria de instrucciones.
+    // Va acá, antes de contestar, que es lo que pide el enunciado ("tiempo que se debe
+    // esperar antes de contestar una petición de instrucción").
+    if (INSTRUCTION_DELAY > 0)
+        usleep((useconds_t)INSTRUCTION_DELAY * 1000);
+
     log_info(logger,
-             "PID: %u - Obtener instrucción: %u - Instrucción: %s",
+             "## PID: %u - Obtener instrucción: %u - Instrucción: %s",
              pid,
              pc,
              instruccion_a_enviar);
@@ -74,6 +80,35 @@ void *atender_cpu(void *fd_conexion_ptr)
 
         switch (paquete->codigo_operacion)
         {
+        case OP_IDENTIFICAR_CPU:
+        {
+            // La CPU manda [largo][id] apenas termina el handshake. Es lo único que nos
+            // permite loguear QUÉ CPU se conectó: el handshake sólo trae el rol.
+            uint32_t largo = 0;
+
+            if (paquete->buffer->size < sizeof(uint32_t))
+            {
+                log_error(logger, "OP_IDENTIFICAR_CPU truncado");
+                break;
+            }
+
+            memcpy(&largo, paquete->buffer->stream, sizeof(uint32_t));
+
+            if (paquete->buffer->size < sizeof(uint32_t) + largo)
+            {
+                log_error(logger, "OP_IDENTIFICAR_CPU con id truncado");
+                break;
+            }
+
+            char *id_cpu = malloc(largo + 1);
+            memcpy(id_cpu, (char *)paquete->buffer->stream + sizeof(uint32_t), largo);
+            id_cpu[largo] = '\0';
+
+            log_info(logger, "## CPU %s Conectada", id_cpu);
+            free(id_cpu);
+            break;
+        }
+
         case OP_PSEUDOCODE_READ:
 
             if (procesar_fetch_instruccion(fd_conexion, paquete) <= 0)

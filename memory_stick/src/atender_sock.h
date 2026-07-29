@@ -22,7 +22,11 @@ typedef struct
     bool requiere_handshake;
 } t_atender_args;
 
-int notificar_tamanio_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_memoria);
+/**
+ * Le informa a Kernel Memory el tamaño de este stick y el puerto en el que escucha a las
+ * CPUs. Payload: [uint32 tamanio][uint32 puerto_escucha].
+ */
+int notificar_tamanio_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_memoria, uint32_t puerto_escucha);
 void *atender_sock(void *args_ptr);
 void atender_tarea(int fd, t_memoria_stick *memoria);
 

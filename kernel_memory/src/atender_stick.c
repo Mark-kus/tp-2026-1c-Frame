@@ -5,7 +5,9 @@ void *atender_stick(void *arg)
     t_stick_args *args = arg;
 
     int fd = args->fd;
-    uint16_t puerto = args->puerto;
+
+    // args->puerto (el efímero que devolvió el accept) se descarta a propósito: el puerto
+    // que sirve es el de ESCUCHA, y lo manda el stick dentro de OP_AGREGAR_STICK.
 
     // La IP se COPIA a un buffer propio. `args->ip` es un array declarado dentro de
     // t_stick_args, no un puntero independiente: quedarse con `char *ip = args->ip` y
@@ -67,9 +69,27 @@ void *atender_stick(void *arg)
 
             uint32_t tamanio_memoria;
 
+            if (paquete->buffer->size < sizeof(uint32_t) * 2)
+            {
+                log_error(logger, "OP_AGREGAR_STICK truncado: se esperaba [tamanio][puerto]");
+                break;
+            }
+
             memcpy(&tamanio_memoria, paquete->buffer->stream, sizeof(uint32_t));
 
-            agregar_stick(tabla_de_sticks, ip, puerto, tamanio_memoria, fd);
+            // El puerto de ESCUCHA lo informa el stick en este mismo mensaje. `puerto`
+            // (el que trajo el accept) es el efímero de origen de su conexión saliente y
+            // no sirve para que las CPUs se conecten: es un puerto distinto en cada
+            // corrida y nadie escucha ahí.
+            uint32_t puerto_escucha;
+            memcpy(&puerto_escucha, (char *)paquete->buffer->stream + sizeof(uint32_t), sizeof(uint32_t));
+
+            agregar_stick(tabla_de_sticks, ip, (uint16_t)puerto_escucha, tamanio_memoria, fd);
+
+            // Log obligatorio: recién acá se sabe el tamaño, que el stick informa en
+            // este mismo mensaje. En el accept() todavía no se conoce.
+            log_info(logger, "## Memory Stick de %u bytes Conectada", tamanio_memoria);
+
             enviar_ok_memoria(fd);
 
             uint32_t *memoria_total = malloc(sizeof(uint32_t));
