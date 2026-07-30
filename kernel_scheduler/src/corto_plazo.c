@@ -783,27 +783,11 @@ t_planificador inicializar_cmn(t_config *config)
 
     char **queues_algorithms = config_get_array_value(config, "QUEUES_ALGORITHMS");
 
-    // QUANTUM_PER_LEVEL es un parámetro NUESTRO, no del enunciado: permite un quantum
-    // distinto por nivel. El documento de pruebas de la cátedra sólo define RR_QUANTUM,
-    // así que si el parámetro no está (o tiene menos entradas que niveles) se usa
-    // RR_QUANTUM para todos los niveles RR. Sin este fallback, un config armado tal cual
-    // lo pide el documento dejaba los quantums en basura.
-    char **quantums = config_has_property(config, "QUANTUM_PER_LEVEL")
-                          ? config_get_array_value(config, "QUANTUM_PER_LEVEL")
-                          : NULL;
-
-    int quantum_por_defecto = config_has_property(config, "RR_QUANTUM")
-                                  ? config_get_int_value(config, "RR_QUANTUM")
-                                  : 0;
+    int quantum = config_get_int_value(config, "RR_QUANTUM");
 
     int cantidad = 0;
     while (queues_algorithms[cantidad] != NULL)
         cantidad++;
-
-    int cantidad_quantums = 0;
-    if (quantums != NULL)
-        while (quantums[cantidad_quantums] != NULL)
-            cantidad_quantums++;
 
     cmn->desalojo_habilitado = strcmp(
                                    config_get_string_value(config, "QUEUE_PREEMPTION"),
@@ -815,20 +799,12 @@ t_planificador inicializar_cmn(t_config *config)
     for (int i = 0; i < cantidad; i++)
     {
         cmn->algoritmos_por_nivel[i] = convertir_string_a_algoritmo(queues_algorithms[i]);
-        cmn->quantums_por_nivel[i] = (i < cantidad_quantums)
-                                         ? string_a_entero(quantums[i])
-                                         : quantum_por_defecto;
+        cmn->quantums_por_nivel[i] = (cmn->algoritmos_por_nivel[i] == RR) ? quantum : 0;
     }
-
-    if (quantums == NULL)
-        log_info(logger, "## QUANTUM_PER_LEVEL no definido: se usa RR_QUANTUM=%d en los niveles RR",
-                 quantum_por_defecto);
 
     // config_get_array_value() devuelve un array recién alocado en cada llamada: si no se
     // libera queda como leak permanente (lo reportaba valgrind).
     string_array_destroy(queues_algorithms);
-    if (quantums != NULL)
-        string_array_destroy(quantums);
 
     return planificador;
 }
