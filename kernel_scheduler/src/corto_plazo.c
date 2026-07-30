@@ -813,11 +813,27 @@ bool comparar_prioridad(void *a, void *b)
 {
     t_PCB *pcb_a = (t_PCB *)a;
     t_PCB *pcb_b = (t_PCB *)b;
-
     // OJO: el <= tiene que seguir siendo NO ESTRICTO. list_sort de commons es un merge
     // sort que, ante un empate, deja primero al elemento de la mitad izquierda (o sea,
     // al mas viejo) solo si el comparador devuelve true en el empate. Cambiarlo por <
     // invierte los empates en silencio y rompe el desempate por antiguedad del que
     // depende intentar_desuspender_procesos().
     return pcb_a->prioridad_heredada <= pcb_b->prioridad_heredada;
+}
+
+bool comparar_prioridad_insercion(void *a, void *b)
+{
+    t_PCB *pcb_a = (t_PCB *)a;
+    t_PCB *pcb_b = (t_PCB *)b;
+
+    // OJO: aca el < tiene que seguir siendo ESTRICTO, al reves que comparar_prioridad.
+    // Este comparador lo usa list_add_sorted (insercion de UN elemento nuevo en una
+    // lista LISTO ya ordenada), no list_sort (merge sort completo). list_add_sorted
+    // inserta el nuevo elemento ANTES del primer existente para el que el comparador
+    // da true; con <= eso mete al recien llegado antes de los que ya estaban en la
+    // cola con su misma prioridad, invirtiendo el orden de llegada. Con < estricto, el
+    // recien llegado sigue de largo por todos los de prioridad igual o mejor y se
+    // inserta recien despues del primero con prioridad estrictamente peor, quedando
+    // detras de sus "empates" tal cual llegaron.
+    return pcb_a->prioridad_heredada < pcb_b->prioridad_heredada;
 }

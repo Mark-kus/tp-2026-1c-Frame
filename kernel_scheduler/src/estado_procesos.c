@@ -78,7 +78,7 @@ static void insertar_sin_lock(t_estado_proceso estado, t_PCB *pcb, bool al_frent
                                  planificador->algoritmo_actual == CMN;
 
     if (ordenar_por_prioridad)
-        list_add_sorted(lista, pcb, comparar_prioridad);
+        list_add_sorted(lista, pcb, comparar_prioridad_insercion);
     else
         list_add(lista, pcb);
 }
