@@ -533,6 +533,9 @@ static void manejar_mem_free(t_PCB *pcb, t_solicitud_syscall *solicitud)
     }
 
     log_info(logger, "## (%d) MEM_FREE - Segmento: %u", pcb->PID, sid);
+
+    // Liberó memoria: puede haber suspendidos que ahora entren.
+    intentar_desuspender_procesos();
 }
 
 void atender_syscall(t_cpu_context *cpu, t_PCB *pcb, t_solicitud_syscall *solicitud)
