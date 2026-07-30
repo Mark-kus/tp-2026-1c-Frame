@@ -133,6 +133,9 @@ static t_mem_status ejecutar_mov_in(t_instruccion_decodificada inst, t_PCB *pcb)
     uint32_t dir = pcb->registros.SI;
     uint32_t tam = inst.tamano_operacion;
 
+    log_info(logger, "## PID: %u - Ejecutando: %s - %s",
+             pcb->PID, instruccion_a_string(inst.tipo), reg);
+
     t_resultado_traduccion trad = mmu_traducir(pcb, dir, tam);
     if (trad.status == MMU_SEG_FAULT)
         return MEM_SEG_FAULT;
@@ -174,6 +177,9 @@ static t_mem_status ejecutar_mov_out(t_instruccion_decodificada inst, t_PCB *pcb
     uint32_t dir = pcb->registros.DI;
     uint32_t tam = inst.tamano_operacion;
 
+    log_info(logger, "## PID: %u - Ejecutando: %s - %s",
+             pcb->PID, instruccion_a_string(inst.tipo), reg);
+
     // Volcar el valor del registro a un buffer del tamaño de la operación
     void *buffer = malloc(tam);
     if (buffer == NULL)
@@ -207,6 +213,9 @@ static t_mem_status ejecutar_copy_mem(t_instruccion_decodificada inst, t_PCB *pc
     char *reg_tam = inst.argumentos[0];
     uint32_t origen = pcb->registros.SI;
     uint32_t destino = pcb->registros.DI;
+
+    log_info(logger, "## PID: %u - Ejecutando: %s - %s",
+             pcb->PID, instruccion_a_string(inst.tipo), reg_tam);
 
     // El tamaño es el VALOR del registro (no su ancho)
     uint32_t tam = 0;
