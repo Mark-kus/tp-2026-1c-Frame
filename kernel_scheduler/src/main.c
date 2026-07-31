@@ -141,6 +141,11 @@ int main(int argc, char *argv[])
         abort();
     }
 
+    // Antes de lanzar cualquier hilo: los hilos de Kernel Memory pueden empezar a
+    // atender eventos (p. ej. un stick que se conecta dispara la des-suspensión) y
+    // eso recorre las listas de estados. Si todavía están en NULL, revienta.
+    listado_procesos_init();
+
     pthread_t hilo_memoria;
     int *fd_mem = malloc(sizeof(int));
     if (fd_mem == NULL)
@@ -204,8 +209,6 @@ int main(int argc, char *argv[])
 
     // Inicializar módulo de largo plazo y crear proceso inicial (PID 0)
     char *path_proceso_inicial = argv[2];
-
-    listado_procesos_init();
 
     // El handshake con Kernel Memory corre en un hilo aparte: hay que esperarlo,
     // porque admitir el proceso implica avisarle a KM y todavía puede no existir
