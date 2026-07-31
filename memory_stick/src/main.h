@@ -10,6 +10,7 @@
 #include <pthread.h>
 #include <commons/config.h>
 #include <commons/log.h>
+#include <commons/string.h>
 #include <conexiones.h>
 #include "atender_sock.h"
 #include "memoria.h"

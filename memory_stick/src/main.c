@@ -52,7 +52,27 @@ int main(int argc, char *argv[])
 
     char *log_level = config_get_string_value(config, "LOG_LEVEL");
 
-    logger = log_create("memory_stick.log", "MEMORY_STICK", true, log_level_from_string(log_level));
+    // Varios sticks corren a la vez: si comparten archivo de log las líneas se
+    // mezclan entre procesos. El nombre se deriva del puerto (único por stick,
+    // dos no pueden bindear el mismo), y LOG_FILE lo pisa si está definido.
+    // No se libera: vive lo que vive el proceso y así no dependemos de si
+    // log_create() se queda con el puntero o lo copia.
+    char *log_file;
+    if (config_has_property(config, "LOG_FILE"))
+        log_file = strdup(config_get_string_value(config, "LOG_FILE"));
+    else if (config_has_property(config, "PORT_MEMORY_STICK"))
+        log_file = string_from_format("memory_stick_%s.log",
+                                      config_get_string_value(config, "PORT_MEMORY_STICK"));
+    else
+        log_file = strdup("memory_stick.log");
+
+    if (log_file == NULL)
+    {
+        config_destroy(config);
+        return EXIT_FAILURE;
+    }
+
+    logger = log_create(log_file, "MEMORY_STICK", true, log_level_from_string(log_level));
     if (logger == NULL)
     {
         config_destroy(config);

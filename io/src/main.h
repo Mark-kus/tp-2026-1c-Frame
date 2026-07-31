@@ -6,6 +6,7 @@
 #include <string.h>
 #include <commons/log.h>
 #include <commons/config.h>
+#include <commons/string.h>
 #include <conexiones.h>
 #include <handshake_io.h>
 #include <stdin.h>
