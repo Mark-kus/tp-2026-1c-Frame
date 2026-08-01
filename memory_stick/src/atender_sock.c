@@ -1,8 +1,6 @@
 #include "atender_sock.h"
 #include <string.h>
 
-// Enviar respuesta de OK
-
 static int enviar_ok(int fd_destino)
 {
     int *resultado = malloc(sizeof(int));
@@ -15,8 +13,6 @@ static int enviar_ok(int fd_destino)
     *resultado = 0;
     return enviar_y_eliminar_paquete(fd_destino, OP_OK, resultado, sizeof(int));
 }
-
-// Realizar escritura de lo especificado
 
 static int procesar_escritura(int fd, t_paquete *paquete, t_memoria_stick *memoria)
 {
@@ -48,8 +44,6 @@ static int procesar_escritura(int fd, t_paquete *paquete, t_memoria_stick *memor
     return enviar_ok(fd);
 }
 
-// Realizar lectura de la seccion especificada
-
 static int procesar_lectura(int fd, t_paquete *paquete, t_memoria_stick *memoria)
 {
     if (paquete->buffer == NULL || paquete->buffer->stream == NULL || paquete->buffer->size != sizeof(uint32_t) * 2)
@@ -72,16 +66,9 @@ static int procesar_lectura(int fd, t_paquete *paquete, t_memoria_stick *memoria
     return enviar_y_eliminar_paquete(fd, OP_OK, datos_leidos, cantidad_bytes);
 }
 
-// Notificar tamanio y puerto de escucha al KM
-
 int notificar_tamanio_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_memoria, uint32_t puerto_escucha)
 {
-    // Payload: [uint32 tamanio][uint32 puerto_de_escucha]
-    //
-    // El puerto va explícito porque Kernel Memory NO lo puede deducir: del accept() sólo
-    // saca el puerto EFÍMERO de origen de esta conexión saliente, que no es donde el
-    // stick escucha. Las CPUs se conectan al stick usando lo que KM les reporta en el
-    // layout, así que si acá mandáramos el efímero nunca lo encontrarían.
+
     uint32_t *payload = malloc(sizeof(uint32_t) * 2);
     if (payload == NULL)
     {
@@ -117,8 +104,6 @@ int notificar_tamanio_a_kernel_memory(int fd_kernel_memory, uint32_t tamanio_mem
     return resultado;
 }
 
-// Tomar el cliente y asegurarse que es un CPU antes de derivarlo a atender
-
 void *atender_sock(void *args_ptr)
 {
     t_atender_args *args = (t_atender_args *)args_ptr;
@@ -127,9 +112,6 @@ void *atender_sock(void *args_ptr)
     bool requiere_handshake = args->requiere_handshake;
     free(args_ptr);
 
-    // La conexion con Kernel Memory ya se presento en main() (el stick es el cliente
-    // ahi), asi que no hay handshake que procesar: si lo hicieramos, leeriamos el
-    // primer OP_MEMORY_READ como si fuera un role_code y cerrariamos la conexion.
     if (requiere_handshake)
     {
         role_code rol_cliente;
@@ -162,8 +144,6 @@ void *atender_sock(void *args_ptr)
     return NULL;
 }
 
-// Tomar el OP_CODE y ejecutarlo
-
 void atender_tarea(int fd, t_memoria_stick *memoria)
 {
     while (1)
@@ -179,8 +159,7 @@ void atender_tarea(int fd, t_memoria_stick *memoria)
         {
         case OP_IDENTIFICAR_CPU:
         {
-            // [largo][id]. Llega apenas la CPU termina el handshake, y es lo único que
-            // nos dice QUÉ CPU se conectó: por el accept() sólo tenemos su socket.
+
             uint32_t largo = 0;
 
             if (paquete->buffer->size < sizeof(uint32_t))
@@ -204,11 +183,6 @@ void atender_tarea(int fd, t_memoria_stick *memoria)
             log_info(logger, "## CPU %s Conectada", id_cpu);
             free(id_cpu);
 
-            // OJO: el loop de abajo corta con `resultado <= 0`. Los demás casos dejan
-            // ahí lo que devuelve enviar_ok() (bytes enviados, > 0). Este mensaje no
-            // lleva respuesta, así que hay que marcar el "seguimos" a mano: sin esto el
-            // stick le cerraba el socket a la CPU apenas se identificaba, y la primera
-            // escritura moría con el proceso finalizado por ERROR_CPU.
             resultado = 1;
             break;
         }

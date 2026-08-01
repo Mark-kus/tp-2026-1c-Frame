@@ -2,8 +2,6 @@
 
 t_log *logger;
 
-// Convertir tamanio de str a int
-
 static uint32_t parsear_tamanio(const char *tamanio_str)
 {
     errno = 0;
@@ -20,7 +18,6 @@ static uint32_t parsear_tamanio(const char *tamanio_str)
 
 int main(int argc, char *argv[])
 {
-    // Configuraciones necesarias para el funcionamiento
 
     if (argc != 3)
     {
@@ -52,11 +49,6 @@ int main(int argc, char *argv[])
 
     char *log_level = config_get_string_value(config, "LOG_LEVEL");
 
-    // Varios sticks corren a la vez: si comparten archivo de log las líneas se
-    // mezclan entre procesos. El nombre se deriva del puerto (único por stick,
-    // dos no pueden bindear el mismo), y LOG_FILE lo pisa si está definido.
-    // No se libera: vive lo que vive el proceso y así no dependemos de si
-    // log_create() se queda con el puntero o lo copia.
     char *log_file;
     if (config_has_property(config, "LOG_FILE"))
         log_file = strdup(config_get_string_value(config, "LOG_FILE"));
@@ -103,8 +95,6 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    // Conectarse con KM e informarle tamanio de memoria
-
     int fd_kernel_memory = crear_conexion(ip_kernel_memory, port_kernel_memory);
     if (fd_kernel_memory == -1)
     {
@@ -137,8 +127,6 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    // Atender peticiones de KM
-
     t_atender_args *args = malloc(sizeof(t_atender_args));
     if (args == NULL)
     {
@@ -153,7 +141,7 @@ int main(int argc, char *argv[])
 
     args->fd = fd_kernel_memory;
     args->memoria = memoria;
-    args->requiere_handshake = false; // ya se presentó como cliente en el crear_conexion de arriba
+    args->requiere_handshake = false;
 
     pthread_t thread_kernel_memory;
     if (pthread_create(&thread_kernel_memory, NULL, atender_sock, args) != 0)
@@ -167,8 +155,6 @@ int main(int argc, char *argv[])
         abort();
     }
     pthread_detach(thread_kernel_memory);
-
-    // Iniciar servidor para atender CPUs
 
     int fd_escucha = iniciar_servidor(port_memory_stick);
     if (fd_escucha == -1)
@@ -189,9 +175,6 @@ int main(int argc, char *argv[])
             continue;
         }
 
-        // El log obligatorio "## CPU <ID CPU> Conectada" lo emite atender_sock() cuando
-        // llega OP_IDENTIFICAR_CPU: acá todavía sólo tenemos el fd, que no es el
-        // identificador de la CPU y además cambia en cada corrida.
         log_debug(logger, "Conexión entrante de una CPU (fd %d)", fd_cpu);
 
         t_atender_args *args_cpu = malloc(sizeof(t_atender_args));
