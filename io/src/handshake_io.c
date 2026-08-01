@@ -7,7 +7,7 @@ static role_code rol_desde_tipo(char *tipo_interfaz)
         return ROLE_IO_STDIN;
     if (strcmp(tipo_interfaz, "STDOUT") == 0)
         return ROLE_IO_STDOUT;
-    return ROLE_IO_SLEEP; // ya se validó en main.c que es uno de los 3 tipos
+    return ROLE_IO_SLEEP;
 }
 
 int handshake_io(char *tipo_interfaz) {
@@ -31,7 +31,6 @@ int handshake_io(char *tipo_interfaz) {
             return -1;
         }
         log_info(logger, "## Conectado a Kernel Scheduler");
-        // Ya conectado, debe quedar esperando a recibir nuevas instrucciones del Kernel Scheduler
 
         return conexion_io;
     }

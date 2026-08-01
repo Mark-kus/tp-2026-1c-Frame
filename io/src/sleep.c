@@ -47,7 +47,6 @@ void avisar_fin_io(int socket, uint32_t pid)
     enviar_y_eliminar_paquete(socket, OP_SLEEP_END, stream_ptr, sizeof(uint32_t));
 }
 
-/*------------FUNCIONES AUXILIARES A REVISAR----------- */
 t_sleep *deserializar_paquete_sleep(t_buffer *buffer)
 {
     if (buffer == NULL || buffer->stream == NULL || buffer->size < (sizeof(uint32_t) * 2))
@@ -67,11 +66,11 @@ t_sleep *deserializar_paquete_sleep(t_buffer *buffer)
     memcpy(&(sleep->tiempo_sleep), stream, sizeof(uint32_t));
 
     return sleep;
-} // Propia de cada io
+}
 
 void *serializar_mensaje_sleep(uint32_t pid)
 {
     void *stream = malloc(sizeof(uint32_t));
     memcpy(stream, &pid, sizeof(uint32_t));
     return stream;
-} // Propia de cada io
+}

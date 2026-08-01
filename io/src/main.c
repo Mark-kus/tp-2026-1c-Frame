@@ -27,9 +27,6 @@ int main(int argc, char *argv[])
 
     char *log_level = config_get_required(configuracion, "LOG_LEVEL");
 
-    // Las 3 IO (STDIN/STDOUT/SLEEP) corren a la vez contra el mismo config, así que
-    // el nombre del log se deriva del tipo (único por instancia). LOG_FILE lo pisa
-    // si está definido. No se libera: vive lo que vive el proceso.
     char *log_file = config_has_property(configuracion, "LOG_FILE")
                          ? strdup(config_get_string_value(configuracion, "LOG_FILE"))
                          : string_from_format("io_%s.log", tipo_interfaz);
@@ -44,15 +41,7 @@ int main(int argc, char *argv[])
         while (1) {
             atender_solicitud(&conexion_io);
         }
-        // if (strcmp(tipo_interfaz, "STDIN") == 0){
-        //     atender_stdin(&conexion_io);
-        // } else  if (strcmp(tipo_interfaz, "STDOUT") == 0){
-        //     printf("Atendiendo STDOUT\n");
-        //     //atender_stdout(&conexion_io);
-        // } else if (strcmp(tipo_interfaz, "SLEEP") == 0){
-        //     printf("Atendiendo SLEEP\n");
-        //     //atender_sleep(&conexion_io);
-        // }
+
     }
 
     close(conexion_io);
@@ -65,7 +54,6 @@ int main(int argc, char *argv[])
 
 void *atender_solicitud(void *arg){
     int fd_conexion = *(int*)arg;
-    
 
     t_paquete* solicitud_kernel_scheduler = recibir_paquete_socket(fd_conexion);
 
