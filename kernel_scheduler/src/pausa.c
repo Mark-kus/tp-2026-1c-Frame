@@ -1,8 +1,6 @@
 #include "pausa.h"
 #include <pthread.h>
 
-// --- Trabajo disponible ---------------------------------------------------
-
 static pthread_mutex_t mutex_planificador = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cond_planificador = PTHREAD_COND_INITIALIZER;
 static bool hay_trabajo = false;
@@ -21,13 +19,9 @@ void esperar_trabajo(void)
     while (!hay_trabajo)
         pthread_cond_wait(&cond_planificador, &mutex_planificador);
 
-    // Se consume el aviso: si mientras despachamos aparece trabajo nuevo, quien
-    // lo genere vuelve a levantar la bandera y no perdemos la vuelta.
     hay_trabajo = false;
     pthread_mutex_unlock(&mutex_planificador);
 }
-
-// --- Pausa y desalojos ----------------------------------------------------
 
 static pthread_mutex_t mutex_pausa = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cond_pausa = PTHREAD_COND_INITIALIZER;
@@ -48,7 +42,6 @@ void reanudar_planificacion(void)
     pthread_cond_broadcast(&cond_pausa);
     pthread_mutex_unlock(&mutex_pausa);
 
-    // Al reanudar puede haber quedado trabajo pendiente que nadie va a anunciar.
     notificar_planificador();
 }
 

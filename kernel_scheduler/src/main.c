@@ -1,8 +1,5 @@
 #include "main.h"
 
-// Lee el OP_IDENTIFICAR_CPU que la CPU manda apenas termina el handshake, por
-// cualquiera de sus dos sockets. Formato: [uint32_t largo][id, sin '\0'] (ver
-// structs.h). Devuelve el id (hay que liberarlo) o NULL.
 static char *recibir_id_cpu(int cliente_fd)
 {
     t_paquete *paquete = recibir_paquete_socket(cliente_fd);
@@ -78,7 +75,6 @@ static void *atender_interrupciones(void *server_fd_ptr)
     return NULL;
 }
 
-// Definir logger como variable global
 t_log *logger;
 t_planificador *planificador;
 t_list *listado_cpus;
@@ -109,7 +105,6 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    // INICIALIZAR PLANIFICADOR
     iniciar_cpus();
     iniciar_io_registro();
     mutex_registro_init();
@@ -118,20 +113,17 @@ int main(int argc, char *argv[])
 
     *planificador = inicializar_planificador(config);
 
-    // Leo los valores del config y los guardamos en nuestras vars
     char *ip_kernel_memory = config_get_required(config, "IP_KERNEL_MEMORY");
     char *port_kernel_memory = config_get_required(config, "PORT_KERNEL_MEMORY");
     char *port_kernel_scheduler = config_get_required(config, "PORT_KERNEL_SCHEDULER");
     char *port_kernel_scheduler_int = config_get_required(config, "PORT_KERNEL_SCHEDULER_INT");
 
-    // loggeamos para ver que haya leido correctamente
     log_info(logger, "%s", ip_kernel_memory);
     log_info(logger, "%s", port_kernel_memory);
     log_info(logger, "Puerto escucha: %s", port_kernel_scheduler);
 
     mediano_plazo_init(config);
 
-    // 1. Conectar a memory (conexión de pedidos, la que usa km_solicitar())
     int conexion = crear_conexion(ip_kernel_memory, port_kernel_memory);
     if (conexion == -1)
     {
@@ -141,9 +133,6 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    // Antes de lanzar cualquier hilo: los hilos de Kernel Memory pueden empezar a
-    // atender eventos (p. ej. un stick que se conecta dispara la des-suspensión) y
-    // eso recorre las listas de estados. Si todavía están en NULL, revienta.
     listado_procesos_init();
 
     pthread_t hilo_memoria;
@@ -168,9 +157,6 @@ int main(int argc, char *argv[])
     }
     pthread_detach(hilo_memoria);
 
-    // Segunda conexión con Kernel Memory, sólo para los avisos que manda por iniciativa
-    // propia. Van por acá y no por la conexión de pedidos porque, compartiendo socket,
-    // un aviso se lee como si fuera la respuesta al pedido en curso.
     int conexion_eventos = crear_conexion(ip_kernel_memory, port_kernel_memory);
     if (conexion_eventos == -1)
     {
@@ -197,7 +183,6 @@ int main(int argc, char *argv[])
     }
     pthread_detach(hilo_eventos_memoria);
 
-    // Iniciamos servidor
     int server_fd = iniciar_servidor(port_kernel_scheduler);
     if (server_fd == -1)
     {
@@ -207,12 +192,8 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    // Inicializar módulo de largo plazo y crear proceso inicial (PID 0)
     char *path_proceso_inicial = argv[2];
 
-    // El handshake con Kernel Memory corre en un hilo aparte: hay que esperarlo,
-    // porque admitir el proceso implica avisarle a KM y todavía puede no existir
-    // la conexión.
     km_cliente_esperar_listo();
 
     t_PCB *pcb0 = crear_proceso(0, 0, path_proceso_inicial);
@@ -227,7 +208,6 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    // Servidor de interrupciones
     int server_int_fd = iniciar_servidor(port_kernel_scheduler_int);
     if (server_int_fd == -1)
     {
@@ -242,7 +222,6 @@ int main(int argc, char *argv[])
     pthread_create(&hilo_interrupciones, NULL, atender_interrupciones, server_int_fd_ptr);
     pthread_detach(hilo_interrupciones);
 
-    // Arrancar el planificador de corto plazo: asigna procesos LISTO a CPUs libres
     pthread_t hilo_planificador;
     pthread_create(&hilo_planificador, NULL, loop_planificador, NULL);
     pthread_detach(hilo_planificador);
@@ -257,8 +236,6 @@ int main(int argc, char *argv[])
             continue;
         }
 
-        // El rol decide el destino de la conexión: una CPU se registra para
-        // ser planificada (loop_escuchar_cpu), el resto son módulos de IO.
         role_code rol_cliente;
         if (_procesar_handshake_servidor(cliente_fd, &rol_cliente) == -1)
         {
@@ -269,9 +246,7 @@ int main(int argc, char *argv[])
 
         if (rol_cliente == ROLE_CPU)
         {
-            // La CPU manda su identificador (argv) una sola vez, justo después
-            // del handshake de despacho, para poder loguear con el ID real y
-            // asociar este socket con el de su canal de interrupciones.
+
             char *id_cpu = recibir_id_cpu(cliente_fd);
             if (id_cpu == NULL)
             {
@@ -287,10 +262,7 @@ int main(int argc, char *argv[])
 
         if (rol_cliente == ROLE_IO_STDIN || rol_cliente == ROLE_IO_STDOUT || rol_cliente == ROLE_IO_SLEEP)
         {
-            // A diferencia de la CPU, un módulo IO nunca manda nada por su
-            // cuenta: solo se registra y queda a la espera de que alguna
-            // syscall lo use directamente sobre este mismo fd, no hace
-            // falta un hilo de escucha dedicado.
+
             agregar_io(cliente_fd, rol_cliente);
             continue;
         }

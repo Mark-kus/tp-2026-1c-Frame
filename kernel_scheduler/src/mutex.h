@@ -50,4 +50,4 @@ t_PCB *mutex_unlock(const char *nombre, t_PCB *pcb);
  */
 t_list *mutex_liberar_todos_de(t_PCB *pcb);
 
-#endif // MUTEX_H_
+#endif

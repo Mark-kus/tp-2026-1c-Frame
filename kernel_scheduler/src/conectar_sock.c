@@ -15,8 +15,6 @@ void *conectar_sock(void *fd_sock_ptr)
         return NULL;
     }
 
-    // Handshake OK: se la entrega a km_cliente para que km_solicitar() (y sus
-    // wrappers tipados) puedan empezar a usarla.
     km_cliente_init(fd_sock);
 
     free(fd_sock_ptr);
@@ -37,9 +35,6 @@ void *escuchar_eventos_memoria(void *fd_sock_ptr)
 
     log_info(logger, "## Canal de eventos con Kernel Memory listo");
 
-    // Por este canal Kernel Memory sólo escribe: son avisos que manda por iniciativa
-    // propia, sin que se los pidan. Tenerlos acá y no mezclados con las respuestas de
-    // los pedidos es lo que evita que un aviso se lea como si fuera una respuesta.
     t_paquete *paquete;
     while ((paquete = recibir_paquete_socket(fd_sock)) != NULL)
     {
@@ -53,7 +48,6 @@ void *escuchar_eventos_memoria(void *fd_sock_ptr)
 
             log_info(logger, "## Kernel Memory informó memoria total: %u bytes", memoria_total);
 
-            // Hay memoria nueva: puede haber suspendidos que ahora entren.
             intentar_desuspender_procesos();
             break;
         }
@@ -66,7 +60,7 @@ void *escuchar_eventos_memoria(void *fd_sock_ptr)
 
             eliminar_paquete(paquete);
             manejar_bsod(fd_stick);
-            return NULL; // manejar_bsod no vuelve, pero por las dudas
+            return NULL;
         }
 
         default:

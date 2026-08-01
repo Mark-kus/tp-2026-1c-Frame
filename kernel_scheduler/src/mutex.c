@@ -15,7 +15,6 @@ void mutex_registro_init(void)
         listado_mutex = list_create();
 }
 
-// Busca sin tomar el lock: solo la usan funciones que ya lo tienen tomado.
 static t_mutex *buscar_mutex_sin_lock(const char *nombre)
 {
     for (int i = 0; i < list_size(listado_mutex); i++)
@@ -40,7 +39,7 @@ void mutex_crear(const char *nombre)
 
     t_mutex *mutex = malloc(sizeof(t_mutex));
     mutex->nombre = strdup(nombre);
-    mutex->estado = 1; // libre
+    mutex->estado = 1;
     mutex->duenio_actual = NULL;
     mutex->procesos_bloqueados = queue_create();
     list_add(listado_mutex, mutex);
@@ -59,7 +58,7 @@ bool mutex_lock(const char *nombre, t_PCB *pcb)
     {
         pthread_mutex_unlock(&mutex_registro);
         log_error(logger, "## (%d) MUTEX_LOCK sobre un mutex inexistente: %s", pcb->PID, nombre);
-        return true; // no lo bloqueamos por un mutex que no existe
+        return true;
     }
 
     if (mutex->estado == 1)
@@ -71,8 +70,6 @@ bool mutex_lock(const char *nombre, t_PCB *pcb)
         return true;
     }
 
-    // Ocupado: herencia de prioridades si el que espera es mas prioritario
-    // que el dueño actual (menor valor numerico = mas prioritario).
     t_PCB *duenio = mutex->duenio_actual;
     if (duenio != NULL && pcb->prioridad_heredada < duenio->prioridad_heredada)
     {
@@ -98,7 +95,6 @@ t_PCB *mutex_unlock(const char *nombre, t_PCB *pcb)
         return NULL;
     }
 
-    // Restaurar la prioridad original si la habia heredado
     if (pcb->prioridad_heredada != pcb->prioridad_original)
     {
         uint32_t anterior = pcb->prioridad_heredada;
@@ -126,20 +122,14 @@ t_list *mutex_liberar_todos_de(t_PCB *pcb)
     if (pcb == NULL || listado_mutex == NULL)
         return habilitados;
 
-    // A diferencia del resto del archivo, acá se loguea con el registro tomado: diferir
-    // los logs obligaría a copiarse los nombres de mutex a una estructura aparte, y la
-    // finalización de un proceso es un camino frío (no compite con nada).
     pthread_mutex_lock(&mutex_registro);
 
     for (int i = 0; i < list_size(listado_mutex); i++)
     {
         t_mutex *mutex = list_get(listado_mutex, i);
 
-        // Caso 1: estaba esperando este mutex. Sale de la cola para que un unlock
-        // posterior no se lo entregue a un proceso ya terminado.
         list_remove_element(mutex->procesos_bloqueados->elements, pcb);
 
-        // Caso 2: lo tenía tomado. Se libera y pasa al primero que estuviera esperando.
         if (mutex->duenio_actual != pcb)
             continue;
 

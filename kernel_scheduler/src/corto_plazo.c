@@ -4,10 +4,6 @@
 #include "pausa.h"
 #include <unistd.h>
 
-//==========================================================================================
-// FUNCIONES DE PLANIFICACION
-//==========================================================================================
-
 t_planificador inicializar_planificador(t_config *config)
 {
     char *algoritmo_str = config_get_string_value(config, "PLANIFICATION_ALGORITHM");
@@ -36,21 +32,14 @@ t_planificador inicializar_planificador(t_config *config)
     }
 }
 
-// Protege la estructura de listado_cpus y la seccion critica de despacho/desalojo.
-// Antes listado_cpus se modificaba desde el hilo de accept y se recorria desde el
-// hilo planificador sin ningun lock.
 static pthread_mutex_t mutex_listado_cpus = PTHREAD_MUTEX_INITIALIZER;
 
-// Motivos que manda la CPU en el segundo uint32 de CPU_FINISH.
-// Tienen que coincidir con t_motivo_retorno de cpu/src/interrupt.h.
 #define MOTIVO_CPU_SIN_INTERRUPCION 0
 #define MOTIVO_CPU_QUANTUM 1
 #define MOTIVO_CPU_SYSCALL 2
 #define MOTIVO_CPU_ERROR 3
 #define MOTIVO_CPU_SEG_FAULT 4
 
-// Traduce el motivo que vino en el paquete al texto del log obligatorio de
-// finalizacion. Si el paquete no trae motivo (CPU vieja), asume fin normal.
 static const char *motivo_retorno_a_string(t_paquete *paquete)
 {
     if (paquete->buffer->size < sizeof(uint32_t) * 2)
@@ -70,8 +59,6 @@ static const char *motivo_retorno_a_string(t_paquete *paquete)
     }
 }
 
-// Valida que la respuesta exista, tenga el tamaño esperado y que el PID coincida con el
-// del pcb.
 static bool validar_tamano_y_pid(t_paquete *respuesta, t_PCB *pcb)
 {
     if (respuesta == NULL)
@@ -80,9 +67,6 @@ static bool validar_tamano_y_pid(t_paquete *respuesta, t_PCB *pcb)
         return false;
     }
 
-    // OP_SYSCALL trae [PID][nombre][argumentos], mas grande que un PID solo;
-    // el resto de los opcodes de este canal siguen siendo [PID] a secas, asi
-    // que alcanza con pedir "al menos" el tamaño de un PID.
     if (respuesta->buffer->size < sizeof(uint32_t))
     {
         log_error(logger, "Tamaño de respuesta inválido");
@@ -135,9 +119,7 @@ void enviar_interupcion_a_proceso(int fd_interrupt, uint32_t pid, t_motivo_inter
 
 t_PCB *proceso_de_menor_prioridad(t_PCB *pcb_entrante)
 {
-    // Se devuelve un snapshot: el caller va a necesitar mutex_listado_cpus para
-    // interrumpir, y tomarlo con mutex_listado_procesos en la mano invierte el
-    // orden de locks. Antes esta lista se recorría sin ningún lock.
+
     t_PCB *peor_priorizado = NULL;
 
     bloquear_listado_procesos();
@@ -176,9 +158,6 @@ void desalojar_proceso(t_PCB *pcb_entrante)
         "## (%d) Prioridad: %d - Desalojado por cola más prioritaria por el proceso %d con prioridad %d",
         victima->PID, victima->prioridad_heredada, pcb_entrante->PID, pcb_entrante->prioridad_heredada);
 
-    // El cambio a LISTO lo hace loop_escuchar_cpu cuando la CPU devuelve el proceso.
-    // Marcarlo READY acá dejaría al proceso planificable mientras la CPU física
-    // todavía lo está ejecutando.
     interrumpir_proceso_en_cpu(victima, INT_PRIORIDAD);
 }
 
@@ -212,7 +191,6 @@ void interrumpir_proceso_en_cpu(t_PCB *victima, t_motivo_interrupcion motivo)
 
     pthread_mutex_unlock(&mutex_listado_cpus);
 
-    // La CPU pudo haber terminado o devuelto el proceso por otra vía mientras tanto.
     if (!encontrada)
         return;
 
@@ -230,8 +208,7 @@ int interrumpir_todas_las_cpus(void)
         t_cpu_context *cpu = list_get(listado_cpus, i);
 
         pthread_mutex_lock(&cpu->mutex);
-        // Sólo las que están ejecutando instrucciones. Una CPU en CPU_EN_SYSCALL no
-        // está tocando memoria: está esperando que el Scheduler le conteste.
+
         bool desalojar = cpu->estado == CPU_EJECUTANDO && cpu->pcb != NULL;
         uint32_t pid = desalojar ? cpu->pcb->PID : 0;
         int fd_interrupt = cpu->fd_interrupt;
@@ -243,7 +220,6 @@ int interrumpir_todas_las_cpus(void)
         }
         pthread_mutex_unlock(&cpu->mutex);
 
-        // El envío va fuera de cpu->mutex: es I/O y no hace falta el lock.
         if (desalojar)
             enviar_interupcion_a_proceso(fd_interrupt, pid, INT_COMPACTACION);
     }
@@ -301,12 +277,6 @@ void lanzar_chequeo_desalojo_cmn(t_PCB *pcb_entrante)
     pthread_detach(hilo);
 }
 
-//==========================================================================================
-// CPU
-//==========================================================================================
-
-// Devuelve el quantum que le toca al proceso, o 0 si su algoritmo no usa quantum.
-// Unifica lo que antes estaba repartido entre ejecutar_rr() y ejecutar_cmn().
 static int quantum_para(t_PCB *pcb)
 {
     if (planificador == NULL)
@@ -321,8 +291,6 @@ static int quantum_para(t_PCB *pcb)
         if (cmn->cantidad_niveles_prioridad <= 0)
             return 0;
 
-        // La prioridad viene del pseudocódigo, así que puede exceder la cantidad de
-        // niveles configurados: se satura en el último nivel en vez de leer fuera del array.
         int nivel = (int)pcb->prioridad_heredada;
         if (nivel >= cmn->cantidad_niveles_prioridad)
             nivel = cmn->cantidad_niveles_prioridad - 1;
@@ -361,15 +329,12 @@ void *esperar_quantum(void *arg)
 {
     t_interruption *interruption_config = arg;
 
-    usleep(interruption_config->quantum * 1000); // Convertir quantum de milisegundos a microsegundos
+    usleep(interruption_config->quantum * 1000);
 
     t_cpu_context *cpu = interruption_config->cpu;
     uint32_t pid = interruption_config->pid;
     free(interruption_config);
 
-    // Se valida contra el PID, no contra el estado del PCB: si la CPU ya pasó a otro
-    // proceso, este timer quedó viejo y se descarta solo. Eso evita tener que
-    // cancelar hilos, y evita leer un PCB que puede haber cambiado de estado.
     pthread_mutex_lock(&cpu->mutex);
     bool sigue_vigente = cpu->estado == CPU_EJECUTANDO &&
                          cpu->pcb != NULL &&
@@ -399,8 +364,7 @@ void *loop_escuchar_cpu(void *arg)
 
         if (!p)
         {
-            // Se cayó la CPU. Antes esto hacía `continue` y giraba al 100% de CPU
-            // para siempre sobre un socket muerto.
+
             log_error(logger, "## CPU %s desconectada", cpu->id_cpu ? cpu->id_cpu : "?");
             desregistrar_cpu(cpu);
             return NULL;
@@ -429,8 +393,7 @@ void *loop_escuchar_cpu(void *arg)
         switch (p->codigo_operacion)
         {
         case CPU_RUNING:
-            // Simple confirmación: el proceso ya fue puesto en EJECUTANDO por el
-            // planificador antes de mandar el despacho.
+
             break;
 
         case CPU_FINISH:
@@ -441,8 +404,7 @@ void *loop_escuchar_cpu(void *arg)
         }
 
         case CHECK_INTERRUPT:
-            // Un desalojo involuntario (compactación) devuelve el proceso al frente:
-            // no llegó a consumir su turno.
+
             if (debia_desalojar && motivo == INT_COMPACTACION)
             {
                 cambiar_estado_al_frente(pcb, LISTO);
@@ -456,9 +418,6 @@ void *loop_escuchar_cpu(void *arg)
 
             liberar_cpu(cpu);
 
-            // La confirmación va ANTES de cualquier cosa que pueda necesitar a Kernel
-            // Memory: quien esté esperando los desalojos tiene tomado mutex_km_req, y
-            // si nos bloqueáramos ahí antes de confirmar, se traba mutuamente.
             if (debia_desalojar && motivo == INT_COMPACTACION)
                 notificar_desalojo_completado();
             break;
@@ -477,8 +436,6 @@ void *loop_escuchar_cpu(void *arg)
             cpu->estado = CPU_EN_SYSCALL;
             pthread_mutex_unlock(&cpu->mutex);
 
-            // atender_syscall decide si libera la CPU o redespacha el mismo
-            // proceso a la misma CPU, según la syscall.
             atender_syscall(cpu, pcb, solicitud);
             destruir_solicitud_syscall(solicitud);
             break;
@@ -498,8 +455,6 @@ void iniciar_cpus()
     listado_cpus = list_create();
 }
 
-// Busca por id, o crea el contexto si es el primero de los dos sockets en llegar.
-// Se llama SIEMPRE con mutex_listado_cpus tomado.
 static t_cpu_context *obtener_o_crear_cpu(const char *id_cpu)
 {
     for (int i = 0; i < list_size(listado_cpus); i++)
@@ -526,8 +481,6 @@ static t_cpu_context *obtener_o_crear_cpu(const char *id_cpu)
     return cpu;
 }
 
-// Una CPU recién queda disponible cuando tiene sus DOS sockets: si se la despachara
-// teniendo sólo el de despacho, no habría forma de interrumpirla después.
 static void activar_cpu_si_esta_completa(t_cpu_context *cpu)
 {
     if (cpu->fd_dispatch < 0 || cpu->fd_interrupt < 0)
@@ -576,19 +529,7 @@ void registrar_cpu_interrupt(int fd, const char *id_cpu)
 
 void desregistrar_cpu(t_cpu_context *cpu)
 {
-    // El contexto NO se libera y NO se saca de listado_cpus: se marca desconectado
-    // poniendo sus dos fds en -1.
-    //
-    // Hay punteros crudos a este contexto viviendo en otros hilos y no hay forma de
-    // avisarles: el mas claro es el timer de quantum, que guarda el `cpu` y recien lo
-    // usa despues de dormir el quantum entero. Si la CPU se caia en esa ventana, el
-    // free() de aca convertia el pthread_mutex_lock(&cpu->mutex) de esperar_quantum()
-    // en un use-after-free. Como los contextos se indexan por id_cpu y son un puñado,
-    // dejarlos vivos cuesta nada y ademas los reusa obtener_o_crear_cpu() si esa misma
-    // CPU vuelve a conectarse.
-    //
-    // Con los fds en -1 el contexto deja de ser elegible: buscar_cpu_libre() los exige
-    // >= 0, y esperar_quantum() ve pcb == NULL y se descarta solo.
+
     pthread_mutex_lock(&mutex_listado_cpus);
     pthread_mutex_lock(&cpu->mutex);
 
@@ -608,22 +549,17 @@ void desregistrar_cpu(t_cpu_context *cpu)
     pthread_mutex_unlock(&cpu->mutex);
     pthread_mutex_unlock(&mutex_listado_cpus);
 
-    // Los close() van afuera del lock: son syscalls y nadie mas puede tocar esos fds,
-    // que ya no estan publicados en el contexto.
     if (fd_dispatch >= 0)
         close(fd_dispatch);
     if (fd_interrupt >= 0)
         close(fd_interrupt);
 
-    // El proceso que estaba corriendo no tiene la culpa de que se haya caído la CPU:
-    // vuelve al frente de LISTO para que lo tome otra.
     if (huerfano != NULL)
     {
         cambiar_estado_al_frente(huerfano, LISTO);
         log_info(logger, "## (%d) Vuelve a READY porque se cayó la CPU que lo ejecutaba", huerfano->PID);
     }
 
-    // Si alguien estaba esperando su desalojo, esta CPU ya no va a contestar nunca.
     if (debia_desalojar)
         notificar_desalojo_completado();
 
@@ -643,7 +579,7 @@ t_cpu_context *buscar_cpu_libre()
 
         bool disponible = cpu->estado == CPU_LIBRE && cpu->fd_dispatch >= 0 && cpu->fd_interrupt >= 0;
         if (disponible)
-            cpu->estado = CPU_EJECUTANDO; // se reserva ya para que nadie más la tome
+            cpu->estado = CPU_EJECUTANDO;
 
         pthread_mutex_unlock(&cpu->mutex);
 
@@ -661,17 +597,12 @@ void liberar_cpu(t_cpu_context *cpu)
     cpu->pcb = NULL;
     pthread_mutex_unlock(&cpu->mutex);
 
-    // Fuera del lock: notificar_planificador() toma su propio mutex.
     notificar_planificador();
 }
 
-// Intenta despachar un proceso. Devuelve false cuando no hay más para hacer
-// (ni CPU libre, ni proceso listo, o la planificación está pausada).
 static bool intentar_despachar_uno(void)
 {
-    // Toda la selección va bajo mutex_listado_cpus, y el chequeo de pausa va DENTRO
-    // de esa sección crítica: así no queda ventana entre que la compactación marca
-    // la pausa y que nosotros elegimos CPU.
+
     pthread_mutex_lock(&mutex_listado_cpus);
 
     if (esta_pausado())
@@ -704,8 +635,6 @@ static bool intentar_despachar_uno(void)
     int fd_dispatch = cpu->fd_dispatch;
     pthread_mutex_unlock(&cpu->mutex);
 
-    // El proceso ya salió de LISTO en tomar_proximo_listo(); se lo marca EJECUTANDO
-    // antes de mandarlo porque el despacho no espera confirmación.
     mover_a_estado(pcb, EJECUTANDO);
 
     pthread_mutex_unlock(&mutex_listado_cpus);
@@ -722,21 +651,13 @@ void *loop_planificador(void *arg)
 
     while (1)
     {
-        // Antes esto era un busy-wait: dos `continue` sin sleep girando al 100% de CPU.
+
         esperar_trabajo();
 
         while (intentar_despachar_uno())
             ;
     }
 }
-
-//==========================================================================================
-// FIFO / RR / CMN
-//==========================================================================================
-// No tienen función propia de despacho: intentar_despachar_uno() ya cubre los tres
-// (FIFO es tomar_proximo_listo() sobre una lista sin ordenar; RR y CMN usan
-// programar_quantum_si_corresponde() para el hilo de quantum). Sólo difieren en
-// cómo se inicializan y en la comparación de prioridad que usa CMN para ordenar LISTO.
 
 t_planificador inicializar_fifo(t_config *config)
 {
@@ -802,8 +723,6 @@ t_planificador inicializar_cmn(t_config *config)
         cmn->quantums_por_nivel[i] = (cmn->algoritmos_por_nivel[i] == RR) ? quantum : 0;
     }
 
-    // config_get_array_value() devuelve un array recién alocado en cada llamada: si no se
-    // libera queda como leak permanente (lo reportaba valgrind).
     string_array_destroy(queues_algorithms);
 
     return planificador;
@@ -813,11 +732,7 @@ bool comparar_prioridad(void *a, void *b)
 {
     t_PCB *pcb_a = (t_PCB *)a;
     t_PCB *pcb_b = (t_PCB *)b;
-    // OJO: el <= tiene que seguir siendo NO ESTRICTO. list_sort de commons es un merge
-    // sort que, ante un empate, deja primero al elemento de la mitad izquierda (o sea,
-    // al mas viejo) solo si el comparador devuelve true en el empate. Cambiarlo por <
-    // invierte los empates en silencio y rompe el desempate por antiguedad del que
-    // depende intentar_desuspender_procesos().
+
     return pcb_a->prioridad_heredada <= pcb_b->prioridad_heredada;
 }
 
@@ -826,14 +741,5 @@ bool comparar_prioridad_insercion(void *a, void *b)
     t_PCB *pcb_a = (t_PCB *)a;
     t_PCB *pcb_b = (t_PCB *)b;
 
-    // OJO: aca el < tiene que seguir siendo ESTRICTO, al reves que comparar_prioridad.
-    // Este comparador lo usa list_add_sorted (insercion de UN elemento nuevo en una
-    // lista LISTO ya ordenada), no list_sort (merge sort completo). list_add_sorted
-    // inserta el nuevo elemento ANTES del primer existente para el que el comparador
-    // da true; con <= eso mete al recien llegado antes de los que ya estaban en la
-    // cola con su misma prioridad, invirtiendo el orden de llegada. Con < estricto, el
-    // recien llegado sigue de largo por todos los de prioridad igual o mejor y se
-    // inserta recien despues del primero con prioridad estrictamente peor, quedando
-    // detras de sus "empates" tal cual llegaron.
     return pcb_a->prioridad_heredada < pcb_b->prioridad_heredada;
 }

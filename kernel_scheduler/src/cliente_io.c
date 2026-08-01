@@ -36,8 +36,6 @@ void agregar_io(int fd, role_code tipo)
     log_info(logger, "## Módulo IO conectado (tipo=%d, fd=%d)", tipo, fd);
 }
 
-// Devuelve NULL si no hay ningún módulo del tipo pedido conectado.
-// Si hay al menos uno pero está ocupado, bloquea hasta que se libere.
 t_io_context *buscar_io_libre(role_code tipo)
 {
     pthread_mutex_lock(&io_global_mutex);
@@ -117,7 +115,6 @@ int solicitar_sleep(t_io_context *io, uint32_t pid, uint32_t tiempo_sleep)
     return 0;
 }
 
-// Formato de atender_stdout() en io/src/stdout.c: [pid:u32][largo_texto:u32][texto].
 int solicitar_stdout(t_io_context *io, uint32_t pid, char *texto, uint32_t largo)
 {
     uint32_t size = sizeof(uint32_t) * 2 + largo;
@@ -150,9 +147,6 @@ int solicitar_stdout(t_io_context *io, uint32_t pid, char *texto, uint32_t largo
     return 0;
 }
 
-// Formato de atender_stdin() en io/src/stdin.c: pide t_peticion_stdin
-// {int32_t pid; int32_t cantidad_a_leer;} vía OP_STDIN_REQUEST, y responde
-// OP_STDIN_RESPONSE con [pid:int32][cantidad:int32][contenido].
 char *solicitar_stdin(t_io_context *io, uint32_t pid, uint32_t cantidad)
 {
     int32_t pid_i32 = (int32_t)pid;

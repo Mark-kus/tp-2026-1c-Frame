@@ -1,7 +1,6 @@
 #ifndef LARGO_PLAZO_H_
 #define LARGO_PLAZO_H_
 
-// Incluir aquí todas las dependencias que usa el módulo
 #include "main.h"
 #include "estado_procesos.h"
 #include "km_cliente.h"
@@ -54,4 +53,4 @@ void finalizar_proceso(t_PCB *pcb, const char *motivo);
  */
 void manejar_bsod(uint32_t fd_stick_caido);
 
-#endif // LARGO_PLAZO_H_
+#endif

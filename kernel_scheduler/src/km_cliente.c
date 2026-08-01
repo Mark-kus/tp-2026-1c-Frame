@@ -6,7 +6,6 @@
 static int fd_km = -1;
 static pthread_mutex_t mutex_km_req = PTHREAD_MUTEX_INITIALIZER;
 
-// Se postea una sola vez, cuando la conexion con KM quedo lista.
 static pthread_mutex_t mutex_listo = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cond_listo = PTHREAD_COND_INITIALIZER;
 static bool km_listo = false;
@@ -28,9 +27,6 @@ void km_cliente_init(int fd)
     pthread_cond_broadcast(&cond_listo);
     pthread_mutex_unlock(&mutex_listo);
 
-    // Log obligatorio del Kernel Scheduler. Va acá y no en el punto donde se abre el
-    // socket porque recién con el handshake hecho y el cliente inicializado la conexión
-    // está realmente establecida, que es lo que el log afirma.
     log_info(logger, "## Conectado a Kernel Memory");
 }
 
@@ -42,34 +38,21 @@ void km_cliente_esperar_listo(void)
     pthread_mutex_unlock(&mutex_listo);
 }
 
-// Kernel Memory necesita compactar y no puede hacerlo con procesos ejecutando. Se
-// desalojan TODAS las CPUs, se espera a que confirmen y recien ahi se autoriza.
-//
-// Se llama desde km_solicitar() con mutex_km_req tomado, asi que tiene prohibido volver
-// a llamar a km_solicitar() (el mutex no es recursivo). No lo necesita: solo toca CPUs.
 static void atender_compactacion(void)
 {
     log_info(logger, "## Inicio de compactación");
 
-    // Antes de tocar las CPUs: que el planificador no despache nada nuevo. El chequeo
-    // de pausa vive adentro de la seccion critica de listado_cpus, asi que a partir de
-    // acá ninguna CPU puede recibir un proceso.
     pausar_planificacion();
 
     int a_desalojar = interrumpir_todas_las_cpus();
     fijar_desalojos_pendientes(a_desalojar);
 
-    // Las CPUs que estan en CPU_EN_SYSCALL quedan afuera a proposito: no estan tocando
-    // memoria de sticks, y ademas su hilo de escucha necesitaria mutex_km_req (que
-    // tenemos nosotros) para poder avanzar, con lo cual esperarlas seria un deadlock.
     esperar_desalojos();
 
     uint32_t *ok = calloc(1, sizeof(uint32_t));
     enviar_y_eliminar_paquete(fd_km, OP_OK, ok, sizeof(uint32_t));
 }
 
-// Convierte un t_paquete recibido en la respuesta que devolvemos al llamador,
-// quedandose con el stream para no copiarlo.
 static t_respuesta_km *armar_respuesta(t_paquete *paquete)
 {
     t_respuesta_km *respuesta = malloc(sizeof(t_respuesta_km));
@@ -80,7 +63,6 @@ static t_respuesta_km *armar_respuesta(t_paquete *paquete)
     respuesta->size = paquete->buffer->size;
     respuesta->stream = paquete->buffer->stream;
 
-    // Le sacamos el stream al paquete para que eliminar_paquete() no lo libere.
     paquete->buffer->stream = NULL;
     paquete->buffer->size = 0;
 
@@ -117,9 +99,6 @@ t_respuesta_km *km_solicitar(op_code codigo, void *stream, uint32_t size)
             break;
         }
 
-        // KM puede intercalar este aviso en el medio de OP_CREAR_SEGMENTO: no es la
-        // respuesta al pedido, es una condicion que hay que resolver antes de que
-        // KM pueda seguir. Se atiende y se sigue esperando la respuesta real.
         if (paquete->codigo_operacion == OP_INFORMAR_COMPACTACION)
         {
             eliminar_paquete(paquete);
@@ -128,9 +107,6 @@ t_respuesta_km *km_solicitar(op_code codigo, void *stream, uint32_t size)
             continue;
         }
 
-        // Red de seguridad: estos avisos ahora van por la conexion de eventos, asi que
-        // por aca no deberian llegar. Si llegan, se ignoran en vez de tomarlos como la
-        // respuesta al pedido en curso, que era el bug original.
         if (paquete->codigo_operacion == OP_INFORMAR_TAMANIO ||
             paquete->codigo_operacion == OP_INFORMAR_CORRUPCION)
         {
@@ -147,10 +123,6 @@ t_respuesta_km *km_solicitar(op_code codigo, void *stream, uint32_t size)
 
     pthread_mutex_unlock(&mutex_km_req);
 
-    // Recien ahora, con la respuesta final del pedido en la mano y el mutex liberado,
-    // se puede reanudar: la compactacion ya termino del lado de Kernel Memory.
-    // intentar_desuspender_procesos() necesita mutex_km_req, por eso va despues del
-    // unlock y no adentro de atender_compactacion().
     if (hubo_compactacion)
     {
         reanudar_planificacion();
@@ -161,7 +133,6 @@ t_respuesta_km *km_solicitar(op_code codigo, void *stream, uint32_t size)
     return respuesta;
 }
 
-// Todos los pedidos simples responden OP_OK / OP_ERROR; esto centraliza el chequeo.
 static bool respuesta_fue_ok(t_respuesta_km *respuesta)
 {
     bool ok = respuesta != NULL && respuesta->codigo == OP_OK;
@@ -196,7 +167,6 @@ bool km_crear_proceso(uint32_t pid, uint32_t prioridad, const char *path)
     return respuesta_fue_ok(km_solicitar(OP_CREAR_PROCESO, stream, size));
 }
 
-// Arma el payload [PID] que comparten varios pedidos.
 static void *stream_de_pid(uint32_t pid)
 {
     void *stream = malloc(sizeof(uint32_t));

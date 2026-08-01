@@ -30,7 +30,6 @@ void destruir_solicitud_syscall(t_solicitud_syscall *solicitud)
     free(solicitud);
 }
 
-// Lee un uint32_t del cursor si hay suficientes bytes restantes; avanza cursor y restante.
 static int leer_uint32(char **cursor, uint32_t *restante, uint32_t *valor)
 {
     if (*restante < sizeof(uint32_t))
@@ -42,7 +41,6 @@ static int leer_uint32(char **cursor, uint32_t *restante, uint32_t *valor)
     return 0;
 }
 
-// Lee `largo` bytes del cursor como string y le agrega el '\0'; avanza cursor y restante.
 static char *leer_string(char **cursor, uint32_t *restante, uint32_t largo)
 {
     if (*restante < largo)
@@ -133,13 +131,9 @@ t_solicitud_syscall *deserializar_syscall(t_buffer *buffer)
     return solicitud;
 }
 
-// Vuelve a despachar el mismo proceso a la misma CPU que hizo la llamada, sin
-// pasar por la cola de LISTO ni liberar la CPU (MUTEX_CREATE/UNLOCK y, a
-// futuro, las syscalls de memoria, no bloquean: el proceso sigue).
 static void redespachar_mismo_cpu(t_cpu_context *cpu, t_PCB *pcb)
 {
-    // Si hay una compactación en curso no se puede seguir ejecutando: el proceso
-    // vuelve al frente de LISTO y la CPU queda libre.
+
     if (esta_pausado())
     {
         cambiar_estado_al_frente(pcb, LISTO);
@@ -147,10 +141,6 @@ static void redespachar_mismo_cpu(t_cpu_context *cpu, t_PCB *pcb)
         return;
     }
 
-    // Mientras se atendía la syscall pudo entrar a READY un proceso más prioritario
-    // (típicamente el que acaba de crear este mismo INIT_PROC). El desalojo por
-    // interrupción no lo cubre: la CPU estaba en CPU_EN_SYSCALL y la interrupción no
-    // tenía a quién ir. Se chequea acá, que es un punto sin carreras.
     if (debe_ceder_por_prioridad(pcb))
     {
         log_info(logger, "## (%d) Cede la CPU: hay un proceso más prioritario en READY", pcb->PID);
@@ -183,9 +173,6 @@ static void manejar_mutex_create(t_PCB *pcb, t_solicitud_syscall *solicitud)
     mutex_crear(solicitud->argumentos[0]);
 }
 
-// Devuelve true si el proceso puede seguir ejecutando en la misma CPU (mutex
-// libre, lo tomó); false si quedó bloqueado esperando (el caller decide
-// bloquear el estado y liberar la CPU).
 static bool manejar_mutex_lock(t_PCB *pcb, t_solicitud_syscall *solicitud)
 {
     if (solicitud->cantidad_argumentos < 1)
@@ -208,19 +195,11 @@ static void manejar_mutex_unlock(t_PCB *pcb, t_solicitud_syscall *solicitud)
     t_PCB *desbloqueado = mutex_unlock(solicitud->argumentos[0], pcb);
     if (desbloqueado != NULL)
     {
-        // Pasa a LISTO: no necesariamente vuelve a la CPU que lo bloqueo, la
-        // toma el planificador cuando haya una CPU libre.
-        //
-        // Va por desbloquear_proceso() y no por cambiar_estado() directo porque el
-        // proceso tiene un timer de suspension corriendo desde que se bloqueo: si no
-        // se cancela, mas tarde vence y suspende un proceso que ya esta en READY o
-        // ejecutando. Ademas contempla el caso de que ya haya sido suspendido.
+
         desbloquear_proceso(desbloqueado);
     }
 }
 
-// Args de los hilos de STDIN/STDOUT que evitan bloquear loop_escuchar_cpu
-// mientras se espera al módulo IO y/o a Kernel Memory.
 typedef struct
 {
     t_PCB *pcb;
@@ -228,14 +207,6 @@ typedef struct
     uint32_t tamanio;
 } t_solicitud_io_memoria;
 
-// STDOUT real: lee `tamanio` bytes de la memoria del proceso (Kernel Memory
-// Cierre normal de una IO: emite el log obligatorio de fin de IO y desbloquea.
-//
-// El estado destino hay que mirarlo ANTES de desbloquear: si el proceso alcanzó a ser
-// suspendido mientras esperaba la IO, vuelve a SUSP. READY y no a READY.
-//
-// No se pone dentro de desbloquear_proceso() porque esa función también la usa el
-// handoff de mutex, que no es una IO y no debe emitir este log.
 static void finalizar_io(t_PCB *pcb)
 {
     if (pcb == NULL)
@@ -247,16 +218,10 @@ static void finalizar_io(t_PCB *pcb)
     desbloquear_proceso(pcb);
 }
 
-// traduce dir_logica con la tabla de segmentos real del PID) y se los manda
-// al módulo IO de tipo STDOUT para que los imprima.
 static void *hilo_stdout(void *arg)
 {
     t_solicitud_io_memoria *info = arg;
 
-    // Mismo cuidado que en STDIN, aunque acá la ventana es más chica: entre que el
-    // proceso se bloquea y que este hilo lee su memoria puede haberse colado una
-    // suspensión (km_leer_memoria espera su turno detrás de operaciones largas como una
-    // compactación, que dura COMPACTION_DELAY).
     if (!traer_a_memoria_para_io(info->pcb))
     {
         log_error(logger, "## (%d) STDOUT: el proceso no pudo volver a memoria", info->pcb->PID);
@@ -324,8 +289,6 @@ static void manejar_stdout(t_PCB *pcb, t_solicitud_syscall *solicitud)
     pthread_detach(hilo);
 }
 
-// STDIN real: le pide al módulo IO de tipo STDIN que lea `tamanio` caracteres
-// y escribe el resultado en la memoria del proceso en dir_logica.
 static void *hilo_stdin(void *arg)
 {
     t_solicitud_io_memoria *info = arg;
@@ -350,9 +313,6 @@ static void *hilo_stdin(void *arg)
         return NULL;
     }
 
-    // El usuario pudo haber tardado más que SUSPENSION_TIMEOUT: en ese caso el proceso
-    // fue suspendido y sus segmentos están en SWAP. Hay que traerlo ANTES de escribir,
-    // o la escritura falla con "fuera de segmento" y lo que ingresó se pierde.
     if (!traer_a_memoria_para_io(info->pcb))
     {
         log_error(logger, "## (%d) STDIN: se descarta el resultado, el proceso no pudo volver a memoria",
@@ -400,7 +360,6 @@ static void manejar_stdin(t_PCB *pcb, t_solicitud_syscall *solicitud)
     pthread_detach(hilo);
 }
 
-// Args del hilo que espera el fin del SLEEP sin bloquear loop_escuchar_cpu.
 typedef struct
 {
     t_PCB *pcb;
@@ -414,9 +373,7 @@ static void *hilo_sleep(void *arg)
     t_io_context *io = buscar_io_libre(ROLE_IO_SLEEP);
     if (io == NULL)
     {
-        // Igual que en hilo_stdin/hilo_stdout: si no se puede hacer la IO hay que
-        // sacarlo de BLOCK igual. Sin esto el proceso se queda bloqueado para siempre
-        // (se suspende por timeout y no vuelve nunca, porque nadie lo va a desbloquear).
+
         log_error(logger, "## (%d) No hay módulo IO de tipo SLEEP conectado/libre", info->pcb->PID);
         desbloquear_proceso(info->pcb);
         free(info);
@@ -426,19 +383,12 @@ static void *hilo_sleep(void *arg)
     solicitar_sleep(io, info->pcb->PID, info->tiempo_sleep);
     liberar_io(io);
 
-    // Vuelve a READY o SUSP. READY según corresponda (ya maneja el timer de
-    // suspensión y el des-suspendido internamente).
     finalizar_io(info->pcb);
 
     free(info);
     return NULL;
 }
 
-// SLEEP real: bloquea al proceso (BLOCK + timer de suspensión) y en un hilo
-// aparte le pide al módulo IO de tipo SLEEP que espere el tiempo pedido; al
-// terminar, desbloquea el proceso. El hilo separado evita que
-// loop_escuchar_cpu se quede esperando la IO en vez de seguir escuchando a
-// su CPU (que ya quedó libre para correr otro proceso mientras tanto).
 static void manejar_sleep(t_PCB *pcb, t_solicitud_syscall *solicitud)
 {
     if (solicitud->cantidad_argumentos < 1)
@@ -466,8 +416,6 @@ static void manejar_sleep(t_PCB *pcb, t_solicitud_syscall *solicitud)
     pthread_detach(hilo);
 }
 
-// INIT_PROC crea un proceso NUEVO; el padre no se bloquea, sigue ejecutando.
-// Los argumentos llegan como literales del pseudocódigo: [0] = path, [1] = prioridad.
 static void manejar_init_proc(t_PCB *padre, t_solicitud_syscall *solicitud)
 {
     if (solicitud->cantidad_argumentos < 2)
@@ -492,10 +440,7 @@ static void manejar_init_proc(t_PCB *padre, t_solicitud_syscall *solicitud)
 
 static void manejar_mem_alloc(t_PCB *pcb, t_solicitud_syscall *solicitud)
 {
-    // MEM_ALLOC (Id del Segmento, Tamaño): los dos vienen como literales del
-    // pseudocodigo, igual que el id de MEM_FREE. El id lo elige el programa, NO el
-    // Scheduler: si lo autogeneraramos, el sid de un MEM_ALLOC no coincidiria con el
-    // del MEM_FREE que lo libera.
+
     if (solicitud->cantidad_argumentos < 2)
     {
         log_error(logger, "## (%d) MEM_ALLOC necesita id de segmento y tamaño", pcb->PID);
@@ -507,7 +452,7 @@ static void manejar_mem_alloc(t_PCB *pcb, t_solicitud_syscall *solicitud)
 
     if (!km_crear_segmento(pcb->PID, sid, tamanio))
     {
-        // Kernel Memory no pudo darle memoria ni compactando: el proceso no puede seguir.
+
         log_error(logger, "## (%d) MEM_ALLOC de %u bytes rechazado por Kernel Memory", pcb->PID, tamanio);
         finalizar_proceso(pcb, "OUT_OF_MEMORY");
         return;
@@ -534,7 +479,6 @@ static void manejar_mem_free(t_PCB *pcb, t_solicitud_syscall *solicitud)
 
     log_info(logger, "## (%d) MEM_FREE - Segmento: %u", pcb->PID, sid);
 
-    // Liberó memoria: puede haber suspendidos que ahora entren.
     intentar_desuspender_procesos();
 }
 
@@ -563,9 +507,7 @@ void atender_syscall(t_cpu_context *cpu, t_PCB *pcb, t_solicitud_syscall *solici
         }
         else
         {
-            // Va por bloquear_proceso() y no por cambiar_estado() directo: además de la
-            // transición, arranca el timer de suspensión. Sin eso un proceso bloqueado
-            // nunca se suspende.
+
             bloquear_proceso(pcb);
             liberar_cpu(cpu);
         }
@@ -591,7 +533,6 @@ void atender_syscall(t_cpu_context *cpu, t_PCB *pcb, t_solicitud_syscall *solici
         liberar_cpu(cpu);
         break;
 
-    // Las tres siguen ejecutando en la misma CPU: no bloquean al proceso que las pidió.
     case INST_INIT_PROC:
         manejar_init_proc(pcb, solicitud);
         redespachar_mismo_cpu(cpu, pcb);
@@ -599,7 +540,7 @@ void atender_syscall(t_cpu_context *cpu, t_PCB *pcb, t_solicitud_syscall *solici
 
     case INST_MEM_ALLOC:
         manejar_mem_alloc(pcb, solicitud);
-        // Si MEM_ALLOC falló el proceso ya fue finalizado; no hay a quién redespachar.
+
         if (pcb->estado == TERMINADO)
             liberar_cpu(cpu);
         else

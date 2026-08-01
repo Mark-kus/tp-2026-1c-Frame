@@ -47,4 +47,4 @@ void destruir_solicitud_syscall(t_solicitud_syscall *solicitud);
  */
 void atender_syscall(t_cpu_context *cpu, t_PCB *pcb, t_solicitud_syscall *solicitud);
 
-#endif // SYSCALLS_H_
+#endif

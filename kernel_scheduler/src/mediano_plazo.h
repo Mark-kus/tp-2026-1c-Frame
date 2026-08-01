@@ -1,7 +1,6 @@
 #ifndef MEDIANO_PLAZO_H_
 #define MEDIANO_PLAZO_H_
 
-// Incluir aquí todas las dependencias que usa el módulo
 #include <pthread.h>
 #include <unistd.h>
 #include <commons/config.h>
@@ -52,4 +51,4 @@ bool traer_a_memoria_para_io(t_PCB *pcb);
  */
 void intentar_desuspender_procesos(void);
 
-#endif // MEDIANO_PLAZO_H_
+#endif
