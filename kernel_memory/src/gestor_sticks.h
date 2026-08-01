@@ -32,96 +32,110 @@ typedef struct
 } t_stick;
 
 /**
- * @brief Deja la respuesta de una operacion de memoria para el hilo que la esta
- *        esperando. La llama el hilo lector del stick (atender_stick).
- *
- * @return true si habia alguien esperando (y por lo tanto el paquete quedo entregado),
- *         false si el paquete no era para nadie y lo tiene que manejar el llamador.
+ * Descripcion: Recorre la lista de sticks buscando aquel cuyo fd de socket coincide con el indicado (thread-safe).
+ * @param lista Puntero a la lista de sticks.
+ * @param fd File descriptor del socket del stick a buscar.
+ * @return Puntero al stick encontrado, o NULL si ningún stick tiene ese fd.
  */
 t_stick *buscar_stick_por_fd(t_list *lista, int fd);
+
+/**
+ * Descripcion: Deja la respuesta de una operación de memoria para el hilo que la está
+ * esperando (setea stick->respuesta y despierta la condition variable). La llama el hilo
+ * lector del stick (atender_stick).
+ * @param stick Stick sobre el que se recibió el paquete de respuesta.
+ * @param paquete Paquete recibido del stick a entregar como respuesta.
+ * @return true si había alguien esperando (y por lo tanto el paquete quedó entregado), false si el paquete no era para nadie y lo tiene que manejar el llamador.
+ */
 bool depositar_respuesta_stick(t_stick *stick, t_paquete *paquete);
 
 /**
- * @brief Crea e inicializa la estructura de la lista y el semáforo (Mutex) para acceso concurrente.
- *
- * Hace uso de list_create() de la biblioteca commons.
- *
- * @return t_list* Retorna un puntero a la nueva lista vacía.
+ * Descripcion: Inicializa el mutex que protege la lista de sticks y crea la lista vacía que la representa.
+ * @return Puntero a la nueva lista (t_list*) vacía de sticks.
  */
 t_list *inicializar_tabla_sticks();
 
 /**
- * @brief Agrega un nuevo stick al final de la lista calculando su base global automáticamente (thread-safe).
- *
- * Verifica si la lista contiene sticks usando list_is_empty(). Si está vacía, la base inicial es 0.
- * En caso contrario, obtiene el último stick con list_get() y calcula la nueva base sumando
- * la base_global y el tamanio de dicho stick. Todo el bloque está protegido por Mutex.
- *
+ * Descripcion: Crea un nuevo stick y lo agrega al final de la lista, calculando su base
+ * global automáticamente (0 si la lista está vacía, o base_global + tamanio del último stick
+ * en caso contrario), e inicializando sus mutex y condition variable de sincronización (thread-safe).
  * @param lista Puntero a la lista donde se agregará el stick.
- * @param ip Cadena de caracteres que representa la dirección IP.
- * @param puerto Número de puerto del stick.
- * @param tamanio Tamaño total del rango que abarcará el nuevo stick.
+ * @param ip Cadena de caracteres que representa la dirección IP del stick.
+ * @param puerto Número de puerto de escucha del stick.
+ * @param tamanio Tamaño total del rango de memoria que abarcará el nuevo stick.
  * @param fd File descriptor del socket asociado al stick.
+ * @return No retorna valor (void).
  */
 void agregar_stick(t_list *lista, char *ip, int puerto, int tamanio, int fd);
 
 /**
- * @brief Elimina y destruye un stick específico de la lista buscando por su fd (thread-safe).
- *
- * Utiliza list_remove_and_destroy_by_condition() para iterar de manera segura
- * mediante Mutex y liberar la memoria automáticamente usando 'destruir_stick' al encontrar coincidencia.
- *
- * @param lista Puntero a la lista original.
- * @param fd El número de fd del stick que se desea eliminar.
+ * Descripcion: Elimina y destruye (liberando su ip y su memoria) el stick de la lista cuyo fd coincide con el indicado (thread-safe).
+ * @param lista Puntero a la lista de sticks.
+ * @param fd File descriptor del socket del stick que se desea eliminar.
+ * @return No retorna valor (void).
  */
 void eliminar_stick_por_fd(t_list *lista, int fd);
 
 /**
- * @brief Busca y retorna el primer stick cuyo rango incluya al número pasado por parámetro (thread-safe).
- *
- * Utiliza list_find() [8, 9] para iterar la lista protegida por Mutex evaluando si el
- * número entra en el bloque (base <= número < base + tamaño).
- *
+ * Descripcion: Busca y retorna el primer stick cuyo rango de direcciones globales
+ * (base_global <= numero < base_global + tamanio) incluye al número pasado por parámetro (thread-safe).
  * @param lista Puntero a la lista donde se va a buscar.
- * @param numero El número que se desea verificar en los rangos.
- * @return t_stick* Puntero al stick encontrado. Retorna NULL si ningún rango abarca el número.
+ * @param numero Dirección global que se desea ubicar dentro de algún rango de stick.
+ * @return Puntero al stick encontrado, o NULL si ningún rango abarca el número.
  */
 t_stick *buscar_stick_por_rango(t_list *lista, int numero);
 
 /**
- * @brief Destruye la lista por completo, liberando la memoria restante y el semáforo.
- *
- * Utiliza list_destroy_and_destroy_elements() [1, 10] invocando la función destructora
- * por cada stick que aún permanezca en la estructura. Finalmente destruye el Mutex.
- *
+ * Descripcion: Destruye la lista de sticks por completo, liberando cada stick restante (ip y struct) y finalmente el mutex que la protegía.
  * @param lista Puntero a la lista que será destruida.
+ * @return No retorna valor (void).
  */
 void destruir_lista(t_list *lista);
 
+/**
+ * Descripcion: Suma el tamaño de todos los sticks de la lista para calcular la memoria total disponible (thread-safe).
+ * @param lista Puntero a la lista de sticks.
+ * @param memoria_total Puntero donde se deja el tamaño total acumulado en bytes.
+ * @return No retorna valor (void).
+ */
 void calcular_memoria_total(t_list *lista, uint32_t *memoria_total);
 
 /**
- * @brief Lee/escribe un rango de memoria global fragmentando el pedido si cruza sticks.
- *        Son las primitivas fisicas que usan la compactacion y la suspension a swap.
- *
- * @return 0 si la operacion se completo, -1 si hubo error.
+ * Descripcion: Lee un rango de memoria global, ubicando el/los sticks correspondientes y
+ * fragmentando el pedido en varias lecturas si el rango cruza de un stick a otro. Es una de
+ * las primitivas físicas que usan la compactación y la suspensión a swap.
+ * @param tabla_de_sticks Puntero a la lista de sticks.
+ * @param base_global Dirección física global desde donde empezar a leer.
+ * @param tamanio Cantidad de bytes a leer.
+ * @param destino Buffer donde se copian los bytes leídos.
+ * @return 0 si la operación se completó, -1 si hubo error (dirección fuera de rango o fallo del stick).
  */
 int leer_rango_global(t_list *tabla_de_sticks, int base_global, int tamanio, void *destino);
+
+/**
+ * Descripcion: Escribe un rango de memoria global, ubicando el/los sticks correspondientes y
+ * fragmentando el pedido en varias escrituras si el rango cruza de un stick a otro. Es una de
+ * las primitivas físicas que usan la compactación y la suspensión a swap.
+ * @param tabla_de_sticks Puntero a la lista de sticks.
+ * @param base_global Dirección física global desde donde empezar a escribir.
+ * @param tamanio Cantidad de bytes a escribir.
+ * @param origen Buffer con los datos a escribir.
+ * @return 0 si la operación se completó, -1 si hubo error (dirección fuera de rango o fallo del stick).
+ */
 int escribir_rango_global(t_list *tabla_de_sticks, int base_global, int tamanio, void *origen);
 
 /**
- * @brief Obtiene la lista de sticks y sus tamaños.
- *
+ * Descripcion: Obtiene la cantidad de sticks registrados y un arreglo con el tamaño de cada uno, en el mismo orden que la lista (thread-safe).
  * @param lista Puntero a la lista de sticks.
  * @param out_cantidad Puntero a la variable donde se guardará la cantidad de sticks.
- * @param out_sizes Puntero a la variable donde se guardará el arreglo de tamaños.
- * @return void* Puntero al arreglo de tamaños.
+ * @param out_sizes Puntero a la variable donde se guardará el arreglo de tamaños (reservado con malloc, a liberar por el caller).
+ * @return No retorna valor (void).
  */
 void obtener_sticks_y_tamanios(t_list *lista, uint32_t *out_cantidad, uint32_t **out_sizes);
 
 /**
- * @brief Serializa el layout de sticks que la CPU necesita para poder CONECTARSE a
- *        ellos, no sólo para conocer sus tamaños.
+ * Descripcion: Serializa el layout de sticks que la CPU necesita para poder CONECTARSE a
+ * ellos, no sólo para conocer sus tamaños.
  *
  * Formato:
  *   [uint32 cantidad]
@@ -130,25 +144,22 @@ void obtener_sticks_y_tamanios(t_list *lista, uint32_t *out_cantidad, uint32_t *
  * El orden es el de la lista, que es el mismo en el que se calcularon las base_global
  * (agregar_stick() siempre appendea al final), así que el índice i del payload es el
  * stick i del espacio de direcciones global.
- *
- * Antes se mandaban sólo los tamaños y la CPU sacaba los puertos de su propio archivo
- * de configuración: con eso era imposible que se conectara a un stick que se enchufó
- * después de que la CPU arrancara.
- *
  * @param lista Puntero a la lista de sticks.
  * @param out_size Puntero donde se deja el tamaño en bytes del payload.
- * @return Buffer reservado con malloc (lo libera el caller), o NULL si falló.
+ * @return Buffer reservado con malloc (lo libera el caller) con el payload serializado, o NULL si falló la reserva de memoria.
  */
 void *serializar_layout_sticks(t_list *lista, uint32_t *out_size);
 
 /**
- * @brief Se encarga de mapear las direcciones globales a los sticks correspondientes
- * y fragmentar el movimiento si el segmento se cruza de sticks.
- *
+ * Descripcion: Mueve físicamente un bloque de memoria de una base global a otra: lo lee
+ * completo a un buffer intermedio y lo vuelve a escribir en la base nueva, mapeando las
+ * direcciones globales a los sticks correspondientes y fragmentando el movimiento si el
+ * segmento se cruza de sticks. La usa la compactación de memoria.
  * @param tabla_de_sticks Puntero a la lista de sticks.
- * @param base_vieja Base original global.
- * @param base_nueva Nueva base global.
+ * @param base_vieja Base física global original del segmento.
+ * @param base_nueva Nueva base física global del segmento.
  * @param tamanio Tamaño total del segmento a mover.
+ * @return No retorna valor (void).
  */
 void mover_segmento_en_stick(t_list *tabla_de_sticks, int base_vieja, int base_nueva, int tamanio);
 

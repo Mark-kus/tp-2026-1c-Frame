@@ -12,7 +12,6 @@ extern t_list *tabla_de_segmentos;
 extern t_list *tabla_de_sticks;
 extern t_algoritmo ALLOCATION_STRATEGY;
 
-// Un segmento que hoy vive en swap en vez de en los sticks.
 typedef struct
 {
     uint32_t sid;
@@ -21,10 +20,8 @@ typedef struct
     uint32_t cant_bloques;
 } t_segmento_suspendido;
 
-// PID (como string) -> t_list de t_segmento_suspendido*
 static t_dictionary *suspendidos_por_pid = NULL;
 
-// Bump allocator: nunca se reusan bloques. Ver el comentario del header.
 static uint32_t proximo_bloque_libre = 0;
 
 static pthread_mutex_t mutex_suspension = PTHREAD_MUTEX_INITIALIZER;
@@ -74,13 +71,7 @@ int suspender_proceso(uint32_t pid, uint32_t *bytes_liberados)
 
     if (list_is_empty(segmentos))
     {
-        // Un proceso sin segmentos se suspende trivialmente: no hay nada que bajar. Pero
-        // IGUAL hay que registrarlo como suspendido, con una lista vacía.
-        //
-        // Si no se registra, proceso_entra_sin_compactar() y desuspender_proceso() lo
-        // buscan en el diccionario, no lo encuentran y fallan: el proceso queda varado en
-        // SUSP. READY para siempre. Pasa con cualquier programa que sólo haga SET/SLEEP
-        // (PLANI_PRE_1.prc de la cátedra, sin ir más lejos).
+
         list_destroy(segmentos);
 
         char *clave = string_itoa((int)pid);
@@ -111,7 +102,6 @@ int suspender_proceso(uint32_t pid, uint32_t *bytes_liberados)
         }
         memset(contenido, 0, cant_bloques * swap_block_size);
 
-        // Se lee de los sticks el contenido real del segmento...
         if (leer_rango_global(tabla_de_sticks, segmento->base, segmento->tamanio, contenido) != 0)
         {
             free(contenido);
@@ -125,7 +115,6 @@ int suspender_proceso(uint32_t pid, uint32_t *bytes_liberados)
         proximo_bloque_libre += cant_bloques;
         pthread_mutex_unlock(&mutex_suspension);
 
-        // ...y se escribe bloque por bloque en swap.
         bool escritura_ok = true;
         for (uint32_t b = 0; b < cant_bloques; b++)
         {
@@ -158,14 +147,12 @@ int suspender_proceso(uint32_t pid, uint32_t *bytes_liberados)
 
     if (!completo)
     {
-        // Si no se pudo bajar todo, no se libera nada: dejar el proceso a medias entre
-        // swap y memoria seria peor que no suspenderlo.
+
         list_destroy_and_destroy_elements(guardados, free);
         *bytes_liberados = 0;
         return -1;
     }
 
-    // Recien con todo el contenido a salvo en swap se liberan los segmentos.
     for (int i = 0; i < list_size(guardados); i++)
     {
         t_segmento_suspendido *guardado = list_get(guardados, i);
@@ -206,9 +193,6 @@ bool proceso_entra_sin_compactar(uint32_t pid, uint32_t *bytes_requeridos)
     uint32_t memoria_total = 0;
     calcular_memoria_total(tabla_de_sticks, &memoria_total);
 
-    // Se simula la reserva sobre una copia de la tabla, para no tocar la real. Los
-    // segmentos ficticios se agregan a la copia asi el hueco elegido para uno no se
-    // vuelve a ofrecer para el siguiente.
     t_list *simulada = list_create();
     for (int i = 0; i < list_size(tabla_de_segmentos); i++)
     {
@@ -263,7 +247,6 @@ int desuspender_proceso(uint32_t pid)
     uint32_t memoria_total = 0;
     calcular_memoria_total(tabla_de_sticks, &memoria_total);
 
-    // --- Primera pasada: reservar lugar para TODOS los segmentos ---
     t_list *reservados = list_create();
     bool entraron_todos = true;
 
@@ -285,7 +268,7 @@ int desuspender_proceso(uint32_t pid)
 
     if (!entraron_todos)
     {
-        // Rollback de lo ya reservado: el proceso sigue suspendido, entero.
+
         for (int i = 0; i < list_size(reservados); i++)
         {
             t_segmento_suspendido *guardado = list_get(reservados, i);
@@ -297,7 +280,6 @@ int desuspender_proceso(uint32_t pid)
         return -1;
     }
 
-    // --- Segunda pasada: recien ahora se traen los datos de swap ---
     t_list *segmentos_en_memoria = list_create();
     obtener_segmentos_por_pid(tabla_de_segmentos, (int)pid, segmentos_en_memoria);
 
@@ -307,7 +289,6 @@ int desuspender_proceso(uint32_t pid)
     {
         t_segmento_suspendido *guardado = list_get(reservados, i);
 
-        // Se busca la base que le acaba de tocar a este sid.
         int base = -1;
         for (int j = 0; j < list_size(segmentos_en_memoria); j++)
         {

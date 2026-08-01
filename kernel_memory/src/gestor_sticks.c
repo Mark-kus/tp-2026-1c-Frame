@@ -1,40 +1,32 @@
 #include "gestor_sticks.h"
 
-// --- VARIABLES GLOBALES PARA LOS CLOSURES ---
 int fd_a_borrar;
 int numero_a_buscar;
 
 pthread_mutex_t mutex_lista;
 
-// --- 0. INICIALIZAR LA LISTA ---
 t_list *inicializar_tabla_sticks()
 {
     pthread_mutex_init(&mutex_lista, NULL);
     return list_create();
 }
 
-// --- 1. AGREGAR stickS ---
 void agregar_stick(t_list *lista, char *ip, int puerto, int tamanio, int fd)
 {
     int nueva_base = 0;
 
-    // Bloqueamos DESDE el cálculo de la base hasta la inserción final
     pthread_mutex_lock(&mutex_lista);
 
-    // Si la lista no está vacía, calculamos la base a partir del último stick
     if (!list_is_empty(lista))
     {
-        // Obtenemos la cantidad de sticks para saber el índice del último
+
         int indice_ultimo = list_size(lista) - 1;
 
-        // Obtenemos el último stick
         t_stick *ultimo_stick = (t_stick *)list_get(lista, indice_ultimo);
 
-        // La nueva base es donde termina el stick anterior
         nueva_base = ultimo_stick->base_global + ultimo_stick->tamanio;
     }
 
-    // Reservamos y asignamos los datos
     t_stick *nuevo_stick = malloc(sizeof(t_stick));
     nuevo_stick->ip = string_duplicate(ip);
     nuevo_stick->puerto = puerto;
@@ -48,38 +40,17 @@ void agregar_stick(t_list *lista, char *ip, int puerto, int tamanio, int fd)
     nuevo_stick->respuesta = NULL;
     nuevo_stick->esperando_respuesta = false;
 
-    // Agregamos el stick al final de la lista
     list_add(lista, nuevo_stick);
 
-    // Liberamos el mutex una vez que el stick ya está seguro en la lista
     pthread_mutex_unlock(&mutex_lista);
 }
 
-// --- 2. ELIMINAR UN stick ESPECÍFICO ---
-
-/**
- * @brief Función auxiliar (closure) utilizada internamente para buscar un stick por su fd.
- *
- * Compara el puerto del stick iterado con la variable global 'fd_a_borrar'.
- *
- * @param ptr Puntero genérico al stick actual de la iteración.
- * @return true Si el puerto coincide.
- * @return false Si el puerto no coincide.
- */
 static bool _es_el_stick_a_borrar(void *ptr)
 {
     t_stick *stick = (t_stick *)ptr;
     return stick->fd == fd_a_borrar;
 }
 
-/**
- * @brief Función destructora encargada de liberar la memoria de un stick.
- *
- * Libera primero la memoria de la cadena IP reservada dinámicamente y luego
- * la memoria de la propia estructura t_stick.
- *
- * @param ptr Puntero genérico al stick que se desea destruir.
- */
 static void destruir_stick(void *ptr)
 {
     t_stick *stick = (t_stick *)ptr;
@@ -89,28 +60,15 @@ static void destruir_stick(void *ptr)
 
 void eliminar_stick_por_fd(t_list *lista, int fd)
 {
-    // Bloqueamos DESDE el momento en que asignamos la variable global
+
     pthread_mutex_lock(&mutex_lista);
 
     fd_a_borrar = fd;
     list_remove_and_destroy_by_condition(lista, _es_el_stick_a_borrar, destruir_stick);
 
-    // Desbloqueamos una vez que la eliminación y el uso del closure terminaron
     pthread_mutex_unlock(&mutex_lista);
 }
 
-// --- 3. BUSCAR UN stick POR RANGO ---
-
-/**
- * @brief Función auxiliar (closure) utilizada internamente para buscar por rango.
- *
- * Verifica si la variable global 'numero_a_buscar' se encuentra dentro del rango
- * definido por 'base_global' hasta 'base_global + tamanio'.
- *
- * @param ptr Puntero genérico al stick actual de la iteración.
- * @return true Si el número se encuentra dentro del rango del stick.
- * @return false Si el número no pertenece a este rango.
- */
 bool _rango_acepta_numero(void *ptr)
 {
     t_stick *stick = (t_stick *)ptr;
@@ -121,31 +79,27 @@ bool _rango_acepta_numero(void *ptr)
 
 t_stick *buscar_stick_por_rango(t_list *lista, int numero)
 {
-    // Bloqueamos DESDE el momento en que asignamos la variable global
+
     pthread_mutex_lock(&mutex_lista);
 
     numero_a_buscar = numero;
     t_stick *stick_encontrado = (t_stick *)list_find(lista, _rango_acepta_numero);
 
-    // Desbloqueamos recién cuando terminamos de iterar la lista
     pthread_mutex_unlock(&mutex_lista);
 
     return stick_encontrado;
 }
 
-// --- 4. DESTRUIR LA LISTA ---
 void destruir_lista(t_list *lista)
 {
-    // Bloqueamos durante la destrucción por si hay hilos rezagados intentando acceder
+
     pthread_mutex_lock(&mutex_lista);
     list_destroy_and_destroy_elements(lista, destruir_stick);
     pthread_mutex_unlock(&mutex_lista);
 
-    // Destruimos el mutex ya que la lista dejó de existir
     pthread_mutex_destroy(&mutex_lista);
 }
 
-// --- 5. INFORMAR MEMORIA TOTAL ---
 void calcular_memoria_total(t_list *lista, uint32_t *memoria_total)
 {
     *memoria_total = 0;
@@ -199,8 +153,6 @@ void *serializar_layout_sticks(t_list *lista, uint32_t *out_size)
 
     uint32_t cantidad = (uint32_t)list_size(lista);
 
-    // Primera pasada: cuánto ocupa. La IP es de largo variable, así que va con prefijo
-    // de longitud como el resto de los strings del protocolo.
     uint32_t total = sizeof(uint32_t);
     for (uint32_t i = 0; i < cantidad; i++)
     {
@@ -247,29 +199,6 @@ void *serializar_layout_sticks(t_list *lista, uint32_t *out_size)
     return payload;
 }
 
-/**
- * @brief Se encarga de mapear las direcciones globales a los sticks correspondientes
- * y fragmentar el movimiento si el segmento se cruza de sticks.
- *
- * @param tabla_de_sticks Puntero a la lista de sticks.
- * @param base_vieja Base original global.
- * @param base_nueva Nueva base global.
- * @param tamanio Tamaño total del segmento a mover.
- */
-/**
- * @brief Lee un rango de memoria global, fragmentando el pedido si cruza sticks.
- *
- * El protocolo de memory_stick para OP_MEMORY_READ es [uint32 dir][uint32 cantidad]
- * y responde con los datos crudos.
- *
- * @param tabla_de_sticks Lista de sticks.
- * @param base_global Direccion global de inicio.
- * @param tamanio Cantidad de bytes a leer.
- * @param destino Buffer del caller, con al menos `tamanio` bytes.
- * @return 0 si se leyo todo, -1 si hubo error.
- */
-// Busca un stick por su fd. Lo necesita el hilo lector para saber a que buzon dejarle
-// la respuesta de una operacion de memoria.
 t_stick *buscar_stick_por_fd(t_list *lista, int fd)
 {
     pthread_mutex_lock(&mutex_lista);
@@ -295,7 +224,7 @@ bool depositar_respuesta_stick(t_stick *stick, t_paquete *paquete)
 
     if (!stick->esperando_respuesta)
     {
-        // Nadie pidio nada: el paquete no es una respuesta, lo maneja el llamador.
+
         pthread_mutex_unlock(&stick->mutex_respuesta);
         return false;
     }
@@ -308,8 +237,6 @@ bool depositar_respuesta_stick(t_stick *stick, t_paquete *paquete)
     return true;
 }
 
-// Manda un pedido al stick y espera la respuesta a traves del buzon. NO lee del socket:
-// del socket lee unicamente el hilo de atender_stick.
 static t_paquete *pedir_al_stick(t_stick *stick, op_code codigo, void *stream, uint32_t size)
 {
     pthread_mutex_lock(&stick->mutex_respuesta);
@@ -359,8 +286,6 @@ int leer_rango_global(t_list *tabla_de_sticks, int base_global, int tamanio, voi
         uint32_t offset_local = (uint32_t)(global_actual - stick->base_global);
         uint32_t cantidad = (uint32_t)a_leer;
 
-        // El payload se arma en el heap: enviar_y_eliminar_paquete() libera lo que
-        // recibe, asi que pasarle una variable de stack seria un free() invalido.
         void *pedido = malloc(sizeof(uint32_t) * 2);
         if (pedido == NULL)
             return -1;
@@ -387,18 +312,6 @@ int leer_rango_global(t_list *tabla_de_sticks, int base_global, int tamanio, voi
     return 0;
 }
 
-/**
- * @brief Escribe un rango de memoria global, fragmentando si cruza sticks.
- *
- * El protocolo de memory_stick para OP_MEMORY_WRITE es
- * [uint32 dir][uint32 cantidad][datos].
- *
- * @param tabla_de_sticks Lista de sticks.
- * @param base_global Direccion global de inicio.
- * @param tamanio Cantidad de bytes a escribir.
- * @param origen Buffer con los datos.
- * @return 0 si se escribio todo, -1 si hubo error.
- */
 int escribir_rango_global(t_list *tabla_de_sticks, int base_global, int tamanio, void *origen)
 {
     int bytes_escritos = 0;
@@ -454,10 +367,6 @@ void mover_segmento_en_stick(t_list *tabla_de_sticks, int base_vieja, int base_n
     if (tamanio <= 0)
         return;
 
-    // Se lee todo el segmento a un buffer intermedio y despues se escribe en su lugar
-    // nuevo. Hacerlo en dos pasos evita pisar datos cuando el origen y el destino se
-    // solapan, que es justo lo que pasa al compactar (los segmentos se corren hacia
-    // atras sobre si mismos).
     void *buffer = malloc(tamanio);
     if (buffer == NULL)
     {

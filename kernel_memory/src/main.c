@@ -1,7 +1,6 @@
 #include "main.h"
 #include "gestor_contexto.h"
 
-// Definir logger como variable global
 t_log *logger;
 t_list *tabla_de_sticks;
 t_list *tabla_de_segmentos;
@@ -38,19 +37,15 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    // Tamaño máximo de segmento (usado por la MMU del CPU vía OP_MEMORY_LAYOUT_REQUEST)
     char *segment_max_str = config_get_required(config, "SEGMENT_MAX_SIZE");
     TAM_MAX_SEGMENTO = (uint32_t)strtoul(segment_max_str, NULL, 10);
 
-    // Retardos que simulan el costo del acceso a memoria. Estaban en el archivo de
-    // configuración pero no se leían ni se aplicaban en ningún lado.
     char *instruction_delay_str = config_get_required(config, "INSTRUCTION_DELAY");
     INSTRUCTION_DELAY = (uint32_t)strtoul(instruction_delay_str, NULL, 10);
 
     char *compaction_delay_str = config_get_required(config, "COMPACTION_DELAY");
     COMPACTION_DELAY = (uint32_t)strtoul(compaction_delay_str, NULL, 10);
 
-    // Asignamos el enum ALLOCATION_STRATEGY según la configuración
     char *config_algoritmo;
     config_algoritmo = config_get_required(config, "ALLOCATION_STRATEGY");
     if (strcmp(config_algoritmo, "BEST") == 0)
@@ -75,9 +70,7 @@ int main(int argc, char *argv[])
 
     inicializar_semaforos();
     tabla_de_sticks = inicializar_tabla_sticks();
-    // Una sola vez: la llamada estaba duplicada. Además de perder la lista de la segunda
-    // llamada, volvía a hacer pthread_mutex_init() sobre mutex_tabla_segmentos, que sobre
-    // un mutex ya inicializado es comportamiento indefinido.
+
     tabla_de_segmentos = inicializar_tabla_segmentos();
     gestor_swap_init();
     gestor_suspension_init();
@@ -137,14 +130,9 @@ int main(int argc, char *argv[])
             break;
 
         case ROLE_KERNEL_SCHEDULER:
-            // Log obligatorio. Se emite sobre la conexión de pedidos y no sobre la de
-            // eventos porque es la que el enunciado modela como "la" conexión del
-            // Scheduler; la de eventos es un agregado nuestro.
+
             log_info(logger, "## Kernel Scheduler Conectado - FD del socket: %d", *fd_conexion_ptr);
 
-            // Esta conexión es sólo request/response. Los avisos espontáneos van por
-            // ROLE_KERNEL_SCHEDULER_EVENTOS: si salieran por acá, el Scheduler los
-            // leería creyendo que son la respuesta al pedido que tiene en curso.
             handler = atender_scheduler;
             thread_args = fd_conexion_ptr;
             break;

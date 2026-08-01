@@ -1,14 +1,10 @@
 #include "atender_scheduler.h"
 
-// Hilo de la conexion de eventos. No lee pedidos: sólo mantiene el socket abierto
-// (fd_scheduler lo usan atender_stick y compania para notificar) y detecta la caida.
 void *atender_scheduler_eventos(void *fd_conexion_ptr)
 {
     int fd_conexion = *((int *)fd_conexion_ptr);
     free(fd_conexion_ptr);
 
-    // Se queda bloqueado hasta que el Scheduler cierre: por este canal el Scheduler
-    // no manda nada, solo recibe.
     t_paquete *paquete;
     while ((paquete = recibir_paquete_socket(fd_conexion)) != NULL)
     {
@@ -42,11 +38,7 @@ void *atender_scheduler(void *fd_conexion_ptr)
 
         switch (paquete->codigo_operacion)
         {
-        // Formato: [uint32_t pid][uint32_t dir_logica][uint32_t tamanio].
-        // dir_logica = [id_segmento | desplazamiento], igual que la MMU de
-        // la CPU (num_segmento = dir_logica / TAM_MAX_SEGMENTO), pero acá la
-        // traduce Kernel Memory (el Scheduler manda la lógica tal cual,
-        // según permite el enunciado).
+
         case OP_MEMORY_READ:
         {
             if (paquete->buffer == NULL || paquete->buffer->stream == NULL ||
@@ -152,7 +144,7 @@ void *atender_scheduler(void *fd_conexion_ptr)
 
         case OP_CREAR_PROCESO:
         {
-            // [PID][prioridad][largo_path][path]
+
             if (paquete->buffer->size < sizeof(uint32_t) * 3)
             {
                 log_error(logger, "Paquete OP_CREAR_PROCESO truncado");
@@ -181,8 +173,6 @@ void *atender_scheduler(void *fd_conexion_ptr)
                 break;
             }
 
-            // El path viaja sin '\0' (se manda strlen bytes), asi que se copia a
-            // un buffer propio y se cierra a mano.
             char *path = malloc(largo_path + 1);
             if (path == NULL)
             {
@@ -200,7 +190,6 @@ void *atender_scheduler(void *fd_conexion_ptr)
                 break;
             }
 
-            // Deja el contexto inicial en cero para que el primer fetch arranque en PC=0.
             t_registros registros_iniciales = {0};
             gestor_contexto_guardar(pid, registros_iniciales);
 
@@ -249,7 +238,7 @@ void *atender_scheduler(void *fd_conexion_ptr)
 
             if (desuspender_proceso(pid) != 0)
             {
-                // No es un error del pedido: simplemente no hay lugar todavía.
+
                 enviar_error_memoria(fd_conexion);
                 break;
             }
@@ -272,7 +261,6 @@ void *atender_scheduler(void *fd_conexion_ptr)
             uint32_t bytes_requeridos = 0;
             uint32_t entra = proceso_entra_sin_compactar(pid, &bytes_requeridos) ? 1 : 0;
 
-            // [entra_sin_compactar][bytes_requeridos]
             uint32_t size = sizeof(uint32_t) * 2;
             void *respuesta = malloc(size);
             memcpy(respuesta, &entra, sizeof(uint32_t));
@@ -294,8 +282,6 @@ void *atender_scheduler(void *fd_conexion_ptr)
             uint32_t pid;
             memcpy(&pid, paquete->buffer->stream, sizeof(uint32_t));
 
-            // Los segmentos se sacan de a uno: eliminar_segmento_por_ids necesita el
-            // sid, asi que primero se listan los del proceso.
             t_list *segmentos_del_pid = list_create();
             obtener_segmentos_por_pid(tabla_de_segmentos, pid, segmentos_del_pid);
 
@@ -333,18 +319,16 @@ void *atender_scheduler(void *fd_conexion_ptr)
 
             memcpy(&tamanio_solicitado, paquete->buffer->stream + offset, sizeof(uint32_t));
 
-            // Obtener tamanio de memoria total de los sticks
             uint32_t memoria_total = 0;
             calcular_memoria_total(tabla_de_sticks, &memoria_total);
 
-            // Validar maximo espacio de segmento
             if (tamanio_solicitado > TAM_MAX_SEGMENTO)
             {
                 log_error(logger, "Tamaño de segmento excede el máximo permitido");
                 enviar_error_memoria(fd_conexion);
                 break;
             }
-            // Validar que haya espacio suficiente en la memoria total
+
             if (tamanio_solicitado > memoria_total)
             {
                 log_error(logger, "No hay suficiente espacio en la memoria total");
@@ -354,7 +338,6 @@ void *atender_scheduler(void *fd_conexion_ptr)
 
             int base_encontrada = buscar_base_libre(tabla_de_segmentos, tamanio_solicitado, memoria_total, ALLOCATION_STRATEGY);
 
-            // Si encontró lugar (!= -1) crea el segmento
             if (base_encontrada != -1)
             {
                 agregar_segmento(tabla_de_segmentos, pid, sid, base_encontrada, tamanio_solicitado);
@@ -363,9 +346,6 @@ void *atender_scheduler(void *fd_conexion_ptr)
                 break;
             }
 
-            // Si no se encontró, hay que compactar. El Scheduler tiene que desalojar
-            // todas las CPUs y recien ahi responder OP_OK; hasta entonces nos quedamos
-            // esperando su respuesta.
             log_error(logger, "No se encontró espacio libre, es necesario compactar la memoria");
             uint32_t *aviso_compactacion = calloc(1, sizeof(uint32_t));
             enviar_y_eliminar_paquete(fd_conexion, OP_INFORMAR_COMPACTACION, aviso_compactacion, sizeof(uint32_t));
@@ -381,13 +361,9 @@ void *atender_scheduler(void *fd_conexion_ptr)
 
             compactar_memoria(tabla_de_segmentos, tabla_de_sticks, mover_segmento_en_stick);
 
-            // Retardo configurable: el enunciado lo define como el tiempo a esperar
-            // antes de DAR POR FINALIZADA la compactación, así que va después de moverla
-            // y antes de contestarle al Scheduler, que es quien la da por terminada.
             if (COMPACTION_DELAY > 0)
                 usleep((useconds_t)COMPACTION_DELAY * 1000);
 
-            // Intentar nuevamente buscar base libre después de compactar
             base_encontrada = buscar_base_libre(tabla_de_segmentos, tamanio_solicitado, memoria_total, ALLOCATION_STRATEGY);
             if (base_encontrada != -1)
             {

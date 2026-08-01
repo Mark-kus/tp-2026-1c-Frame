@@ -59,7 +59,6 @@ int swap_leer_bloque(uint32_t nro_bloque, void *buffer_destino)
 
     int resultado = 0;
 
-    
     if (respuesta->buffer->size == sizeof(int32_t))
     {
         int32_t status;

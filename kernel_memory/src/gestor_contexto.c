@@ -44,7 +44,6 @@ void gestor_contexto_guardar(uint32_t pid, t_registros registros)
     free(clave);
 }
 
-// Devuelve el contexto del PID; si no existe, devuelve registros en cero e inicializa la entrada.
 t_registros gestor_contexto_obtener(uint32_t pid)
 {
     char *clave = string_itoa((int)pid);
@@ -64,7 +63,7 @@ t_registros gestor_contexto_obtener(uint32_t pid)
     }
     else
     {
-        // Primera vez para este PID: inicializar en cero y persistir
+
         t_registros *nuevo = malloc(sizeof(t_registros));
         if (nuevo != NULL)
         {
