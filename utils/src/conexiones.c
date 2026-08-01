@@ -21,7 +21,6 @@ int iniciar_servidor(char *puerto)
 		return -1;
 	}
 
-	// Creamos el socket de escucha del servidor
 	socket_servidor = socket(servinfo->ai_family,
 							 servinfo->ai_socktype,
 							 servinfo->ai_protocol);
@@ -31,15 +30,13 @@ int iniciar_servidor(char *puerto)
 		freeaddrinfo(servinfo);
 		return -1;
 	}
-	// Sin esto, al reiniciar un modulo el puerto queda en TIME_WAIT y el bind falla
-	// con "Address already in use" durante ~1 minuto.
+
 	int reutilizar = 1;
 	if (setsockopt(socket_servidor, SOL_SOCKET, SO_REUSEADDR, &reutilizar, sizeof(reutilizar)) == -1)
 	{
 		log_warning(logger, "No se pudo activar SO_REUSEADDR; el puerto puede tardar en liberarse");
 	}
 
-	// Asociamos el socket a un puerto
 	if (bind(socket_servidor, servinfo->ai_addr, servinfo->ai_addrlen) == -1)
 	{
 		log_error(logger, "Error al asociar socket de servidor al puerto");
@@ -47,7 +44,7 @@ int iniciar_servidor(char *puerto)
 		freeaddrinfo(servinfo);
 		return -1;
 	}
-	// Escuchamos las conexiones entrantes
+
 	if (listen(socket_servidor, SOMAXCONN) == -1)
 	{
 		log_error(logger, "Error al poner el socket de servidor en escucha");
@@ -63,7 +60,7 @@ int iniciar_servidor(char *puerto)
 
 int esperar_cliente(int socket_servidor)
 {
-	// Aceptamos un nuevo cliente
+
 	int socket_cliente = accept(socket_servidor, NULL, NULL);
 	if (socket_cliente == -1)
 	{
@@ -127,7 +124,6 @@ int crear_conexion(char *ip, char *puerto)
 		return -1;
 	}
 
-	// Ahora vamos a crear el socket.
 	int socket_cliente = socket(server_info->ai_family,
 								server_info->ai_socktype,
 								server_info->ai_protocol);
@@ -138,7 +134,6 @@ int crear_conexion(char *ip, char *puerto)
 		return -1;
 	}
 
-	// Ahora que tenemos el socket, vamos a conectarlo
 	if (connect(socket_cliente, server_info->ai_addr, server_info->ai_addrlen) == -1)
 	{
 		log_error(logger, "Error al conectar socket cliente");

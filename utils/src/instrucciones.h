@@ -38,15 +38,20 @@ typedef enum
 } t_instruccion;
 
 /**
- * Declaracion funcion de parseo que usará decode en el modulo de la cpu
+ * Descripcion: Parsea el nombre textual de una instrucción (tal como aparece en los
+ * pseudocódigos, ej: "MUTEX_LOCK") y devuelve el valor del enum t_instruccion correspondiente.
+ * Usada por decode en el módulo de la CPU.
+ * @param str Nombre de la instrucción a parsear.
+ * @return Valor de t_instruccion correspondiente al nombre recibido, o -1 si no coincide con ninguna instrucción conocida.
  */
 t_instruccion string_a_instruccion(char *str);
 
 /**
- * Inverso de string_a_instruccion: dado el enum, devuelve el nombre tal cual
- * aparece en los pseudocódigos (ej: INST_MUTEX_LOCK -> "MUTEX_LOCK").
- * Se usa tanto para los logs de ejecución como para informarle al Kernel
- * Scheduler qué syscall se solicitó.
+ * Descripcion: Inverso de string_a_instruccion: dado el enum, devuelve el nombre tal cual
+ * aparece en los pseudocódigos (ej: INST_MUTEX_LOCK -> "MUTEX_LOCK"). Se usa tanto para
+ * los logs de ejecución como para informarle al Kernel Scheduler qué syscall se solicitó.
+ * @param tipo Valor del enum t_instruccion a convertir a texto.
+ * @return Cadena constante con el nombre de la instrucción, o NULL si el valor no corresponde a ninguna instrucción conocida.
  */
 const char *instruccion_a_string(t_instruccion tipo);
 

@@ -21,11 +21,6 @@ void *recibir_buffer(uint32_t *size, int socket_cliente)
         return NULL;
     }
 
-    // Un payload vacio (size == 0) es legitimo: varios opcodes son de puro aviso y no
-    // llevan datos (OP_INFORMAR_COMPACTACION, OP_INFORMAR_CORRUPCION). Devolvemos un
-    // buffer de 1 byte en vez de NULL porque recibir_paquete_socket() interpreta
-    // stream == NULL como desconexion, y ahi el receptor cerraria el socket mientras
-    // el emisor se queda esperando una respuesta que nunca llega.
     if (*size == 0)
         return malloc(1);
 
@@ -46,11 +41,6 @@ void *recibir_buffer(uint32_t *size, int socket_cliente)
     return buffer;
 }
 
-/*
- * Crear la estructura de un paquete vacio
- * op_code: codigo de operación que se asignará al paquete para diferenciarlo de otros tipos de mensajes
- * retorna: un puntero a la estructura del paquete creada, o NULL si hubo un error al crearla
- */
 t_paquete *crear_paquete(op_code codigo_operacion)
 {
     t_paquete *paquete = malloc(sizeof(t_paquete));
@@ -86,7 +76,6 @@ t_paquete *recibir_paquete_socket(int socket)
     if (paquete == NULL)
         return NULL;
 
-    // ACLARACION: le pasamos la direccion del size del buffer para que recibir_buffer pueda asignarle el valor correcto, y luego le asignamos el stream al paquete
     paquete->buffer->stream = recibir_buffer(&(paquete->buffer->size), socket);
 
     if (paquete->buffer->stream == NULL)
@@ -98,11 +87,6 @@ t_paquete *recibir_paquete_socket(int socket)
     return paquete;
 }
 
-/*
- * Enviar un paquete por socket
- * socket: descriptor del socket al que se enviará el paquete
- * paquete: direccion de memoria de laestructura t_paquete que contiene el código de operación y el buffer a enviar
- */
 int enviar_paquete(int socket, t_paquete *paquete)
 {
     int bytes_totales = sizeof(op_code) + sizeof(int) + paquete->buffer->size;
@@ -137,10 +121,6 @@ int enviar_paquete(int socket, t_paquete *paquete)
     return enviados;
 }
 
-/*
- * Liberar la memoria de un paquete
- * paquete: direccion de memoria de laestructura t_paquete que contiene el código de operación y el buffer a enviar
- */
 void eliminar_paquete(t_paquete *paquete)
 {
     if (paquete == NULL)
@@ -157,7 +137,6 @@ void eliminar_paquete(t_paquete *paquete)
     free(paquete);
 }
 
-// Helpers de conveniencia
 t_paquete *crear_paquete_con_stream(op_code codigo_operacion, void *stream, uint32_t size)
 {
     t_paquete *paquete = crear_paquete(codigo_operacion);

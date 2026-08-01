@@ -1,6 +1,5 @@
 #include "instrucciones.h"
 
-// Matchea el string recibido con la instruccion correspondiente del enum.
 t_instruccion string_a_instruccion(char *str)
 {
     if (strcmp(str, "SET") == 0)

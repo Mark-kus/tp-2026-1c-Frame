@@ -91,7 +91,12 @@ typedef struct
     t_tabla_segmentos tabla_segmentos; // Tabla de segmentos (solo poblada en CPU)
 } t_PCB;
 
-// Helper: convierte un estado a su nombre legible para logs
+/**
+ * Descripcion: Convierte un estado de proceso (t_estado_proceso) a su nombre legible
+ * abreviado, usado para mostrarlo en los logs (ej: LISTO -> "READY").
+ * @param estado Estado del proceso a convertir.
+ * @return Cadena constante con el nombre legible del estado, o "DESCONOCIDO" si el valor no es un estado válido.
+ */
 const char *estado_to_string(t_estado_proceso estado);
 
 /**
