@@ -15,10 +15,12 @@ typedef enum
     MMU_SEG_FAULT,
 } t_mmu_status;
 
-// Descripción de un stick tal como lo ve el CPU: su rango en el espacio físico global.
+// Descripción de un stick tal como lo ve el CPU: su rango en el espacio físico global
+// y el socket ya conectado contra él.
 typedef struct
 {
-    int stick_id;           // índice en el array fds_sticks del CPU
+    int stick_id;           // índice del stick en el espacio de direcciones global
+    int fd;                 // socket ya conectado y con handshake hecho
     uint32_t inicio_global; // dirección física global donde arranca este stick
     uint32_t tamano;        // bytes que ocupa este stick
 } t_stick_info;
@@ -27,9 +29,43 @@ typedef struct
 typedef struct
 {
     int stick_id;              // stick al que hay que enviar la operación
-    uint32_t direccion_fisica; // offset local dentro del stick
+    int fd;                    // socket de ese stick, resuelto por la MMU
+    uint32_t direccion_fisica; // offset LOCAL dentro del stick: es lo que espera su protocolo
+    uint32_t direccion_global; // la misma posición en el espacio físico global, para loguear
     uint32_t tamano;           // bytes que caen en este stick
 } t_rango_fisico;
+
+/**
+ * Callback que la MMU invoca cuando una dirección física válida cae fuera de todos los
+ * sticks que conoce. Su trabajo es re-pedirle el layout a Kernel Memory, conectarse a
+ * los sticks nuevos y llamar a mmu_actualizar_sticks().
+ *
+ * Devuelve true si el layout cambió (y por lo tanto vale la pena reintentar).
+ *
+ * Existe porque el layout se tomaba una única vez al arrancar la CPU: un Memory Stick
+ * enchufado más tarde ampliaba el espacio físico global, Kernel Memory empezaba a
+ * asignar ahí, y esta CPU leía esas direcciones como inexistentes y mataba al proceso
+ * con un SEG_FAULT falso.
+ */
+typedef bool (*t_refresco_layout)(void);
+
+void mmu_set_refresco_layout(t_refresco_layout refresco);
+
+/**
+ * Reemplaza el layout de sticks. La MMU se queda con `sticks_globales` y destruye el
+ * anterior, así que los fds que se quieran conservar tienen que venir ya copiados en
+ * la lista nueva (ver mmu_fd_de_stick()).
+ */
+void mmu_actualizar_sticks(t_list *sticks_globales);
+
+/**
+ * Devuelve el socket ya abierto contra `stick_id`, o -1 si la MMU no lo conoce.
+ * Lo usa el refresco para no reconectarse a los sticks que ya tenía.
+ */
+int mmu_fd_de_stick(int stick_id);
+
+/** Cuántos sticks conoce la MMU en este momento. */
+int mmu_cantidad_sticks(void);
 
 typedef struct
 {

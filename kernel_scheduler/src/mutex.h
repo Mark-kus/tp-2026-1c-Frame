@@ -30,4 +30,24 @@ bool mutex_lock(const char *nombre, t_PCB *pcb);
  */
 t_PCB *mutex_unlock(const char *nombre, t_PCB *pcb);
 
+/**
+ * Libera TODOS los mutex que `pcb` tenga tomados y lo saca de las colas de espera de
+ * los que estuviera aguardando. Se llama cuando el proceso termina, por el motivo que
+ * sea (EXIT, SEG_FAULT, OUT_OF_MEMORY).
+ *
+ * Sin esto pasan dos cosas: un mutex que muere tomado no se libera nunca y todos sus
+ * esperantes quedan bloqueados para siempre; y un proceso TERMINADO que quedó encolado
+ * puede recibir el mutex en un unlock posterior, con lo cual desbloquear_proceso() lo
+ * pasaría de TERMINADO a READY, resucitándolo.
+ *
+ * NO desbloquea a los que quedan habilitados: los devuelve para que el caller lo haga
+ * una vez soltado el registro de mutex (desbloquear_proceso() toca las listas de estado
+ * y puede terminar llamando a Kernel Memory).
+ *
+ * @param pcb Proceso que termina.
+ * @return Lista de t_PCB* que quedaron habilitados, nunca NULL. El caller la libera con
+ *         list_destroy() (los PCB no le pertenecen a la lista).
+ */
+t_list *mutex_liberar_todos_de(t_PCB *pcb);
+
 #endif // MUTEX_H_

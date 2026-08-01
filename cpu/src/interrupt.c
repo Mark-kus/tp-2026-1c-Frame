@@ -55,7 +55,10 @@ static void *listener_interrupciones(void *fd_ptr)
 
             if (es_para_el_proceso_actual)
             {
-                log_info(logger, "## Interrupcion recibida del Scheduler (PID %u, motivo %u)",
+                // El texto exacto "## Interrupción recibida" es log obligatorio: el
+                // detalle va aparte para no ensuciar la línea que se busca al corregir.
+                log_info(logger, "## Interrupción recibida");
+                log_debug(logger, "## Interrupción del Scheduler (PID %u, motivo %u)",
                          pid_interrumpido, motivo);
                 sem_post(&sem_interrupcion);
             }

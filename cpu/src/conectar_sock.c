@@ -4,7 +4,7 @@
 #include <conexiones.h>
 #include <mensajes.h>
 
-int identificarse_ante_scheduler(int fd, const char *id_cpu)
+int identificarse_como_cpu(int fd, const char *id_cpu)
 {
     if (id_cpu == NULL)
         return -1;

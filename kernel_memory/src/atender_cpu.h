@@ -14,6 +14,9 @@
 
 extern t_log *logger;
 extern uint32_t TAM_MAX_SEGMENTO;
+
+// Milisegundos a esperar antes de contestar una petición de instrucción.
+extern uint32_t INSTRUCTION_DELAY;
 extern t_list *tabla_de_sticks;
 extern t_list *tabla_de_segmentos;
 

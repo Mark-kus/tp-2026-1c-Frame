@@ -26,12 +26,12 @@ void atender_sleep(int conexion, t_paquete *paquete)
 
 void interfaz_io_sleep(t_sleep *sleep, int socket)
 {
-    log_info(logger, "## PID: %d Inicio de IO\n", sleep->pid);
+    log_info(logger, "## PID: %d - Inicio de IO", sleep->pid);
 
-    log_info(logger, "## PID: %d Haciendo sleep por %d milisegundos", sleep->pid, sleep->tiempo_sleep);
+    log_info(logger, "## PID: %d - Haciendo sleep por %d milisegundos.", sleep->pid, sleep->tiempo_sleep);
     usleep(sleep->tiempo_sleep * 1000);
 
-    log_info(logger, "## PID: %d Fin de IO", sleep->pid);
+    log_info(logger, "## PID: %d - Fin de IO", sleep->pid);
 
     avisar_fin_io(socket, sleep->pid);
 }

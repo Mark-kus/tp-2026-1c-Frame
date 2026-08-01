@@ -74,8 +74,23 @@ int suspender_proceso(uint32_t pid, uint32_t *bytes_liberados)
 
     if (list_is_empty(segmentos))
     {
-        // Un proceso sin segmentos se suspende trivialmente: no hay nada que bajar.
+        // Un proceso sin segmentos se suspende trivialmente: no hay nada que bajar. Pero
+        // IGUAL hay que registrarlo como suspendido, con una lista vacía.
+        //
+        // Si no se registra, proceso_entra_sin_compactar() y desuspender_proceso() lo
+        // buscan en el diccionario, no lo encuentran y fallan: el proceso queda varado en
+        // SUSP. READY para siempre. Pasa con cualquier programa que sólo haga SET/SLEEP
+        // (PLANI_PRE_1.prc de la cátedra, sin ir más lejos).
         list_destroy(segmentos);
+
+        char *clave = string_itoa((int)pid);
+        pthread_mutex_lock(&mutex_suspension);
+        if (dictionary_has_key(suspendidos_por_pid, clave))
+            list_destroy_and_destroy_elements(dictionary_remove(suspendidos_por_pid, clave), free);
+        dictionary_put(suspendidos_por_pid, clave, list_create());
+        pthread_mutex_unlock(&mutex_suspension);
+        free(clave);
+
         log_info(logger, "## PID: %u - Suspendido (no tenía segmentos en memoria)", pid);
         return 0;
     }

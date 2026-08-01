@@ -445,16 +445,13 @@ void *loop_escuchar_cpu(void *arg)
             // no llegó a consumir su turno.
             if (debia_desalojar && motivo == INT_COMPACTACION)
             {
-                quitar_proceso_de_estado_por_pid(pcb->estado, pcb->PID);
-                pcb->estado = LISTO;
-                agregar_proceso_a_estado_al_frente(LISTO, pcb);
-                log_info(logger, "## (%d) Pasa del estado EXEC al estado READY", pcb->PID);
+                cambiar_estado_al_frente(pcb, LISTO);
             }
             else
             {
                 cambiar_estado(pcb, LISTO);
                 if (debia_desalojar && motivo == INT_QUANTUM)
-                    log_info(logger, "## (%d) - Desalojado por fin de Quantum", pcb->PID);
+                    log_info(logger, "## (%d) - Desalojado por fin de quantum", pcb->PID);
             }
 
             liberar_cpu(cpu);
@@ -579,39 +576,56 @@ void registrar_cpu_interrupt(int fd, const char *id_cpu)
 
 void desregistrar_cpu(t_cpu_context *cpu)
 {
+    // El contexto NO se libera y NO se saca de listado_cpus: se marca desconectado
+    // poniendo sus dos fds en -1.
+    //
+    // Hay punteros crudos a este contexto viviendo en otros hilos y no hay forma de
+    // avisarles: el mas claro es el timer de quantum, que guarda el `cpu` y recien lo
+    // usa despues de dormir el quantum entero. Si la CPU se caia en esa ventana, el
+    // free() de aca convertia el pthread_mutex_lock(&cpu->mutex) de esperar_quantum()
+    // en un use-after-free. Como los contextos se indexan por id_cpu y son un puñado,
+    // dejarlos vivos cuesta nada y ademas los reusa obtener_o_crear_cpu() si esa misma
+    // CPU vuelve a conectarse.
+    //
+    // Con los fds en -1 el contexto deja de ser elegible: buscar_cpu_libre() los exige
+    // >= 0, y esperar_quantum() ve pcb == NULL y se descarta solo.
     pthread_mutex_lock(&mutex_listado_cpus);
-    list_remove_element(listado_cpus, cpu);
-    pthread_mutex_unlock(&mutex_listado_cpus);
-
     pthread_mutex_lock(&cpu->mutex);
+
     t_PCB *huerfano = cpu->pcb;
+    bool debia_desalojar = cpu->desalojo_pendiente;
+
+    int fd_dispatch = cpu->fd_dispatch;
+    int fd_interrupt = cpu->fd_interrupt;
+
     cpu->pcb = NULL;
     cpu->estado = CPU_LIBRE;
-    bool debia_desalojar = cpu->desalojo_pendiente;
     cpu->desalojo_pendiente = false;
+    cpu->motivo_interrupcion = INT_NINGUNA;
+    cpu->fd_dispatch = -1;
+    cpu->fd_interrupt = -1;
+
     pthread_mutex_unlock(&cpu->mutex);
+    pthread_mutex_unlock(&mutex_listado_cpus);
+
+    // Los close() van afuera del lock: son syscalls y nadie mas puede tocar esos fds,
+    // que ya no estan publicados en el contexto.
+    if (fd_dispatch >= 0)
+        close(fd_dispatch);
+    if (fd_interrupt >= 0)
+        close(fd_interrupt);
 
     // El proceso que estaba corriendo no tiene la culpa de que se haya caído la CPU:
     // vuelve al frente de LISTO para que lo tome otra.
     if (huerfano != NULL)
     {
-        quitar_proceso_de_estado_por_pid(huerfano->estado, huerfano->PID);
-        huerfano->estado = LISTO;
-        agregar_proceso_a_estado_al_frente(LISTO, huerfano);
+        cambiar_estado_al_frente(huerfano, LISTO);
         log_info(logger, "## (%d) Vuelve a READY porque se cayó la CPU que lo ejecutaba", huerfano->PID);
     }
 
     // Si alguien estaba esperando su desalojo, esta CPU ya no va a contestar nunca.
     if (debia_desalojar)
         notificar_desalojo_completado();
-
-    if (cpu->fd_dispatch >= 0)
-        close(cpu->fd_dispatch);
-    if (cpu->fd_interrupt >= 0)
-        close(cpu->fd_interrupt);
-
-    free(cpu->id_cpu);
-    free(cpu);
 
     notificar_planificador();
 }
@@ -768,7 +782,8 @@ t_planificador inicializar_cmn(t_config *config)
     config_tabla_CMN *cmn = &planificador.configuracion_algoritmo.cmn;
 
     char **queues_algorithms = config_get_array_value(config, "QUEUES_ALGORITHMS");
-    char **quantums = config_get_array_value(config, "QUANTUM_PER_LEVEL");
+
+    int quantum = config_get_int_value(config, "RR_QUANTUM");
 
     int cantidad = 0;
     while (queues_algorithms[cantidad] != NULL)
@@ -784,8 +799,12 @@ t_planificador inicializar_cmn(t_config *config)
     for (int i = 0; i < cantidad; i++)
     {
         cmn->algoritmos_por_nivel[i] = convertir_string_a_algoritmo(queues_algorithms[i]);
-        cmn->quantums_por_nivel[i] = string_a_entero(quantums[i]);
+        cmn->quantums_por_nivel[i] = (cmn->algoritmos_por_nivel[i] == RR) ? quantum : 0;
     }
+
+    // config_get_array_value() devuelve un array recién alocado en cada llamada: si no se
+    // libera queda como leak permanente (lo reportaba valgrind).
+    string_array_destroy(queues_algorithms);
 
     return planificador;
 }
@@ -794,11 +813,27 @@ bool comparar_prioridad(void *a, void *b)
 {
     t_PCB *pcb_a = (t_PCB *)a;
     t_PCB *pcb_b = (t_PCB *)b;
-
     // OJO: el <= tiene que seguir siendo NO ESTRICTO. list_sort de commons es un merge
     // sort que, ante un empate, deja primero al elemento de la mitad izquierda (o sea,
     // al mas viejo) solo si el comparador devuelve true en el empate. Cambiarlo por <
     // invierte los empates en silencio y rompe el desempate por antiguedad del que
     // depende intentar_desuspender_procesos().
     return pcb_a->prioridad_heredada <= pcb_b->prioridad_heredada;
+}
+
+bool comparar_prioridad_insercion(void *a, void *b)
+{
+    t_PCB *pcb_a = (t_PCB *)a;
+    t_PCB *pcb_b = (t_PCB *)b;
+
+    // OJO: aca el < tiene que seguir siendo ESTRICTO, al reves que comparar_prioridad.
+    // Este comparador lo usa list_add_sorted (insercion de UN elemento nuevo en una
+    // lista LISTO ya ordenada), no list_sort (merge sort completo). list_add_sorted
+    // inserta el nuevo elemento ANTES del primer existente para el que el comparador
+    // da true; con <= eso mete al recien llegado antes de los que ya estaban en la
+    // cola con su misma prioridad, invirtiendo el orden de llegada. Con < estricto, el
+    // recien llegado sigue de largo por todos los de prioridad igual o mejor y se
+    // inserta recien despues del primero con prioridad estrictamente peor, quedando
+    // detras de sus "empates" tal cual llegaron.
+    return pcb_a->prioridad_heredada < pcb_b->prioridad_heredada;
 }

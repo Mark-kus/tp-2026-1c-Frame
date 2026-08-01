@@ -204,7 +204,7 @@ void *atender_scheduler(void *fd_conexion_ptr)
             t_registros registros_iniciales = {0};
             gestor_contexto_guardar(pid, registros_iniciales);
 
-            log_info(logger, "## PID: %u - Proceso creado - Prioridad: %u - Pseudocódigo: %s",
+            log_info(logger, "## PID: %u - Proceso Creado - Prioridad: %u - Pseudocódigo: %s",
                      pid, prioridad, path);
             free(path);
 
@@ -358,6 +358,7 @@ void *atender_scheduler(void *fd_conexion_ptr)
             if (base_encontrada != -1)
             {
                 agregar_segmento(tabla_de_segmentos, pid, sid, base_encontrada, tamanio_solicitado);
+                log_info(logger, "## PID: %u - Segmento Creado %u - Tamaño: %u", pid, sid, tamanio_solicitado);
                 enviar_ok_memoria(fd_conexion);
                 break;
             }
@@ -380,11 +381,18 @@ void *atender_scheduler(void *fd_conexion_ptr)
 
             compactar_memoria(tabla_de_segmentos, tabla_de_sticks, mover_segmento_en_stick);
 
+            // Retardo configurable: el enunciado lo define como el tiempo a esperar
+            // antes de DAR POR FINALIZADA la compactación, así que va después de moverla
+            // y antes de contestarle al Scheduler, que es quien la da por terminada.
+            if (COMPACTION_DELAY > 0)
+                usleep((useconds_t)COMPACTION_DELAY * 1000);
+
             // Intentar nuevamente buscar base libre después de compactar
             base_encontrada = buscar_base_libre(tabla_de_segmentos, tamanio_solicitado, memoria_total, ALLOCATION_STRATEGY);
             if (base_encontrada != -1)
             {
                 agregar_segmento(tabla_de_segmentos, pid, sid, base_encontrada, tamanio_solicitado);
+                log_info(logger, "## PID: %u - Segmento Creado %u - Tamaño: %u", pid, sid, tamanio_solicitado);
                 enviar_ok_memoria(fd_conexion);
             }
             else

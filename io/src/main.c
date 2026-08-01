@@ -27,7 +27,15 @@ int main(int argc, char *argv[])
 
     char *log_level = config_get_required(configuracion, "LOG_LEVEL");
 
-    logger = log_create("io.log", "IO", true, log_level_from_string(log_level));
+    // Las 3 IO (STDIN/STDOUT/SLEEP) corren a la vez contra el mismo config, así que
+    // el nombre del log se deriva del tipo (único por instancia). LOG_FILE lo pisa
+    // si está definido. No se libera: vive lo que vive el proceso.
+    char *log_file = config_has_property(configuracion, "LOG_FILE")
+                         ? strdup(config_get_string_value(configuracion, "LOG_FILE"))
+                         : string_from_format("io_%s.log", tipo_interfaz);
+    if (!log_file) abort();
+
+    logger = log_create(log_file, "IO", true, log_level_from_string(log_level));
     if (!logger) abort();
 
     int conexion_io = handshake_io(tipo_interfaz);

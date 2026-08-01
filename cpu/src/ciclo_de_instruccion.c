@@ -21,9 +21,8 @@ static int es_syscall(t_instruccion tipo)
     }
 }
 
-t_motivo_retorno ejecutar_ciclo(t_PCB *pcb, int fd_memory, int *fds_sticks, int cantidad_sticks, int fd_scheduler)
+t_motivo_retorno ejecutar_ciclo(t_PCB *pcb, int fd_memory, int fd_scheduler)
 {
-    (void)cantidad_sticks; // la MMU ya valida stick_id contra el layout
     while (1)
     {
         // FETCH
@@ -51,7 +50,7 @@ t_motivo_retorno ejecutar_ciclo(t_PCB *pcb, int fd_memory, int *fds_sticks, int 
         // EXECUTE — aritméticas/control (SET, SUM, SUB, JNZ, NOOP) e instrucciones de
         // memoria (MOV_IN, MOV_OUT, COPY_MEM). Estas últimas traducen con la MMU y hacen
         // el I/O contra los sticks internamente.
-        t_mem_status st = execute(instruccion, pcb, fds_sticks);
+        t_mem_status st = execute(instruccion, pcb);
         liberar_argumentos(instruccion.argumentos, instruccion.cantidad_argumentos);
 
         if (st == MEM_SEG_FAULT)

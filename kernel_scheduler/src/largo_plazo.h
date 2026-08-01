@@ -6,6 +6,7 @@
 #include "estado_procesos.h"
 #include "km_cliente.h"
 #include "mediano_plazo.h"
+#include "mutex.h"
 #include "pausa.h"
 #include "structs.h"
 #include <commons/log.h>

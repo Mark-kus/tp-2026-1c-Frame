@@ -59,3 +59,14 @@ modules.order
 Module.symvers
 Mkfile.old
 dkms.conf
+
+#Shell Scripts
+levantar.sh
+bajar.sh
+
+#Valgrind
+*.vg
+logs/
+
+#Archivos de prueba
+tests/

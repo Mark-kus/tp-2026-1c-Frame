@@ -52,7 +52,27 @@ int main(int argc, char *argv[])
 
     char *log_level = config_get_string_value(config, "LOG_LEVEL");
 
-    logger = log_create("memory_stick.log", "MEMORY_STICK", true, log_level_from_string(log_level));
+    // Varios sticks corren a la vez: si comparten archivo de log las líneas se
+    // mezclan entre procesos. El nombre se deriva del puerto (único por stick,
+    // dos no pueden bindear el mismo), y LOG_FILE lo pisa si está definido.
+    // No se libera: vive lo que vive el proceso y así no dependemos de si
+    // log_create() se queda con el puntero o lo copia.
+    char *log_file;
+    if (config_has_property(config, "LOG_FILE"))
+        log_file = strdup(config_get_string_value(config, "LOG_FILE"));
+    else if (config_has_property(config, "PORT_MEMORY_STICK"))
+        log_file = string_from_format("memory_stick_%s.log",
+                                      config_get_string_value(config, "PORT_MEMORY_STICK"));
+    else
+        log_file = strdup("memory_stick.log");
+
+    if (log_file == NULL)
+    {
+        config_destroy(config);
+        return EXIT_FAILURE;
+    }
+
+    logger = log_create(log_file, "MEMORY_STICK", true, log_level_from_string(log_level));
     if (logger == NULL)
     {
         config_destroy(config);
@@ -107,7 +127,8 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    if (notificar_tamanio_a_kernel_memory(fd_kernel_memory, tamanio_memoria) != 0)
+    if (notificar_tamanio_a_kernel_memory(fd_kernel_memory, tamanio_memoria,
+                                          (uint32_t)strtoul(port_memory_stick, NULL, 10)) != 0)
     {
         close(fd_kernel_memory);
         memoria_stick_destruir(memoria);
@@ -168,7 +189,10 @@ int main(int argc, char *argv[])
             continue;
         }
 
-        log_info(logger, "## CPU %d Conectada", fd_cpu);
+        // El log obligatorio "## CPU <ID CPU> Conectada" lo emite atender_sock() cuando
+        // llega OP_IDENTIFICAR_CPU: acá todavía sólo tenemos el fd, que no es el
+        // identificador de la CPU y además cambia en cada corrida.
+        log_debug(logger, "Conexión entrante de una CPU (fd %d)", fd_cpu);
 
         t_atender_args *args_cpu = malloc(sizeof(t_atender_args));
         if (args_cpu == NULL)

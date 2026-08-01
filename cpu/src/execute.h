@@ -18,7 +18,8 @@ typedef enum
 } t_mem_status;
 
 // Ejecuta la instrucción. Para MOV_IN/MOV_OUT/COPY_MEM usa la MMU y los sticks
-// (fds_sticks indexado por stick_id). Para el resto (SET/SUM/SUB/JNZ/NOOP) devuelve MEM_OK.
-t_mem_status execute(t_instruccion_decodificada instruccion, t_PCB *pcb, int *fds_sticks);
+// El socket de cada stick lo resuelve la MMU y viaja dentro de cada t_rango_fisico.
+// Para el resto (SET/SUM/SUB/JNZ/NOOP) devuelve MEM_OK.
+t_mem_status execute(t_instruccion_decodificada instruccion, t_PCB *pcb);
 
 #endif

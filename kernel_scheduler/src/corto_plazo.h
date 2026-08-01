@@ -209,6 +209,19 @@ t_algoritmo_planificacion convertir_string_a_algoritmo(char *string);
 bool comparar_prioridad(void *a, void *b);
 
 /**
+ * Descripción: Compara dos procesos según su prioridad heredada para insertar
+ * un unico proceso nuevo en una lista LISTO ya ordenada (list_add_sorted). A
+ * diferencia de comparar_prioridad, usa < estricto para que, ante un empate de
+ * prioridad, el proceso recien llegado quede detras de los que ya estaban en
+ * la cola con esa misma prioridad (ver comentario en la implementacion).
+ *
+ * @param a Primer PCB a comparar.
+ * @param b Segundo PCB a comparar.
+ * @return true si el primer PCB tiene prioridad estrictamente menor al segundo.
+ */
+bool comparar_prioridad_insercion(void *a, void *b);
+
+/**
  * Descripción: Busca el proceso en ejecución con peor
  * prioridad de todos y peor que el proceso entrante.
  *

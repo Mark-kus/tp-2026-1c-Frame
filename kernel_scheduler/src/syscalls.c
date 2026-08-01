@@ -142,9 +142,7 @@ static void redespachar_mismo_cpu(t_cpu_context *cpu, t_PCB *pcb)
     // vuelve al frente de LISTO y la CPU queda libre.
     if (esta_pausado())
     {
-        quitar_proceso_de_estado_por_pid(pcb->estado, pcb->PID);
-        pcb->estado = LISTO;
-        agregar_proceso_a_estado_al_frente(LISTO, pcb);
+        cambiar_estado_al_frente(pcb, LISTO);
         liberar_cpu(cpu);
         return;
     }
@@ -231,11 +229,41 @@ typedef struct
 } t_solicitud_io_memoria;
 
 // STDOUT real: lee `tamanio` bytes de la memoria del proceso (Kernel Memory
+// Cierre normal de una IO: emite el log obligatorio de fin de IO y desbloquea.
+//
+// El estado destino hay que mirarlo ANTES de desbloquear: si el proceso alcanzó a ser
+// suspendido mientras esperaba la IO, vuelve a SUSP. READY y no a READY.
+//
+// No se pone dentro de desbloquear_proceso() porque esa función también la usa el
+// handoff de mutex, que no es una IO y no debe emitir este log.
+static void finalizar_io(t_PCB *pcb)
+{
+    if (pcb == NULL)
+        return;
+
+    const char *destino = (pcb->estado == SUSPENDIDO_BLOQUEADO) ? "SUSP. READY" : "READY";
+    log_info(logger, "## (%d) finalizó IO y pasa a %s", pcb->PID, destino);
+
+    desbloquear_proceso(pcb);
+}
+
 // traduce dir_logica con la tabla de segmentos real del PID) y se los manda
 // al módulo IO de tipo STDOUT para que los imprima.
 static void *hilo_stdout(void *arg)
 {
     t_solicitud_io_memoria *info = arg;
+
+    // Mismo cuidado que en STDIN, aunque acá la ventana es más chica: entre que el
+    // proceso se bloquea y que este hilo lee su memoria puede haberse colado una
+    // suspensión (km_leer_memoria espera su turno detrás de operaciones largas como una
+    // compactación, que dura COMPACTION_DELAY).
+    if (!traer_a_memoria_para_io(info->pcb))
+    {
+        log_error(logger, "## (%d) STDOUT: el proceso no pudo volver a memoria", info->pcb->PID);
+        desbloquear_proceso(info->pcb);
+        free(info);
+        return NULL;
+    }
 
     void *contenido = km_leer_memoria(info->pcb->PID, info->dir_logica, info->tamanio);
     if (contenido == NULL)
@@ -261,7 +289,7 @@ static void *hilo_stdout(void *arg)
     liberar_io(io);
     free(contenido);
 
-    desbloquear_proceso(info->pcb);
+    finalizar_io(info->pcb);
 
     free(info);
     return NULL;
@@ -322,12 +350,22 @@ static void *hilo_stdin(void *arg)
         return NULL;
     }
 
-    if (!km_escribir_memoria(info->pcb->PID, info->dir_logica, info->tamanio, contenido))
+    // El usuario pudo haber tardado más que SUSPENSION_TIMEOUT: en ese caso el proceso
+    // fue suspendido y sus segmentos están en SWAP. Hay que traerlo ANTES de escribir,
+    // o la escritura falla con "fuera de segmento" y lo que ingresó se pierde.
+    if (!traer_a_memoria_para_io(info->pcb))
+    {
+        log_error(logger, "## (%d) STDIN: se descarta el resultado, el proceso no pudo volver a memoria",
+                  info->pcb->PID);
+    }
+    else if (!km_escribir_memoria(info->pcb->PID, info->dir_logica, info->tamanio, contenido))
+    {
         log_error(logger, "## (%d) STDIN: no se pudo escribir el resultado en memoria (dir_logica=%u, tamanio=%u)",
                   info->pcb->PID, info->dir_logica, info->tamanio);
+    }
 
     free(contenido);
-    desbloquear_proceso(info->pcb);
+    finalizar_io(info->pcb);
 
     free(info);
     return NULL;
@@ -376,7 +414,11 @@ static void *hilo_sleep(void *arg)
     t_io_context *io = buscar_io_libre(ROLE_IO_SLEEP);
     if (io == NULL)
     {
+        // Igual que en hilo_stdin/hilo_stdout: si no se puede hacer la IO hay que
+        // sacarlo de BLOCK igual. Sin esto el proceso se queda bloqueado para siempre
+        // (se suspende por timeout y no vuelve nunca, porque nadie lo va a desbloquear).
         log_error(logger, "## (%d) No hay módulo IO de tipo SLEEP conectado/libre", info->pcb->PID);
+        desbloquear_proceso(info->pcb);
         free(info);
         return NULL;
     }
@@ -386,7 +428,7 @@ static void *hilo_sleep(void *arg)
 
     // Vuelve a READY o SUSP. READY según corresponda (ya maneja el timer de
     // suspensión y el des-suspendido internamente).
-    desbloquear_proceso(info->pcb);
+    finalizar_io(info->pcb);
 
     free(info);
     return NULL;
@@ -450,14 +492,18 @@ static void manejar_init_proc(t_PCB *padre, t_solicitud_syscall *solicitud)
 
 static void manejar_mem_alloc(t_PCB *pcb, t_solicitud_syscall *solicitud)
 {
-    if (solicitud->cantidad_argumentos < 1)
+    // MEM_ALLOC (Id del Segmento, Tamaño): los dos vienen como literales del
+    // pseudocodigo, igual que el id de MEM_FREE. El id lo elige el programa, NO el
+    // Scheduler: si lo autogeneraramos, el sid de un MEM_ALLOC no coincidiria con el
+    // del MEM_FREE que lo libera.
+    if (solicitud->cantidad_argumentos < 2)
     {
-        log_error(logger, "## (%d) MEM_ALLOC sin tamaño", pcb->PID);
+        log_error(logger, "## (%d) MEM_ALLOC necesita id de segmento y tamaño", pcb->PID);
         return;
     }
 
-    uint32_t tamanio = (uint32_t)string_a_entero(solicitud->argumentos[0]);
-    uint32_t sid = pcb->proximo_sid;
+    uint32_t sid = (uint32_t)string_a_entero(solicitud->argumentos[0]);
+    uint32_t tamanio = (uint32_t)string_a_entero(solicitud->argumentos[1]);
 
     if (!km_crear_segmento(pcb->PID, sid, tamanio))
     {
@@ -467,7 +513,6 @@ static void manejar_mem_alloc(t_PCB *pcb, t_solicitud_syscall *solicitud)
         return;
     }
 
-    pcb->proximo_sid++;
     log_info(logger, "## (%d) MEM_ALLOC - Segmento: %u - Tamaño: %u", pcb->PID, sid, tamanio);
 }
 
@@ -488,6 +533,9 @@ static void manejar_mem_free(t_PCB *pcb, t_solicitud_syscall *solicitud)
     }
 
     log_info(logger, "## (%d) MEM_FREE - Segmento: %u", pcb->PID, sid);
+
+    // Liberó memoria: puede haber suspendidos que ahora entren.
+    intentar_desuspender_procesos();
 }
 
 void atender_syscall(t_cpu_context *cpu, t_PCB *pcb, t_solicitud_syscall *solicitud)

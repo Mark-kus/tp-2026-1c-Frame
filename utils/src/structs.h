@@ -60,12 +60,20 @@ typedef struct
 } t_segmento;
 
 /**
- * Tabla de segmentos de un proceso
+ * Tabla de segmentos de un proceso, tal como viaja en el contexto de ejecucion.
+ *
+ * OJO: `entradas` es un ARRAY PLANO de `cantidad` elementos, no una t_list. Antes el
+ * campo estaba declarado t_list* pero la CPU le asignaba un malloc() crudo y despues
+ * lo leia con list_get(): compilaba (list_get toma void*) y era undefined behavior.
+ *
+ * Ademas la posicion en el array NO es el numero de segmento: aca vienen solo los
+ * segmentos VIVOS del proceso, asi que despues de un MEM_FREE los id_segmento quedan
+ * con huecos. Para traducir hay que buscar por id_segmento, nunca indexar por posicion.
  */
 typedef struct
 {
-    t_list *entradas;  // Array de entradas
-    uint32_t cantidad; // Cantidad de segmentos
+    t_segmento *entradas; // Array plano de `cantidad` entradas (formato de red)
+    uint32_t cantidad;    // Cantidad de segmentos vivos
 } t_tabla_segmentos;
 
 /**
@@ -80,7 +88,6 @@ typedef struct
     t_estado_proceso estado;           // Estado actual del proceso
     t_registros registros;             // Registros de la CPU del proceso
     char *path_instrucciones;          // Path del archivo de instrucciones
-    uint32_t proximo_sid;              // Proximo id de segmento a asignar (solo lo usa el Scheduler, en MEM_ALLOC)
     t_tabla_segmentos tabla_segmentos; // Tabla de segmentos (solo poblada en CPU)
 } t_PCB;
 

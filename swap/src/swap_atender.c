@@ -33,6 +33,8 @@ static void atender_leer(int socket_kernel, t_swap_file *swap, t_paquete *pedido
         return;
     }
 
+    log_info(logger, "## Lectura del bloque: %u", nro_bloque);
+
     enviar_y_eliminar_paquete(socket_kernel, OP_SWAP_RESPUESTA_LECTURA, contenido, swap->block_size);
 }
 
@@ -44,6 +46,9 @@ static void atender_escribir(int socket_kernel, t_swap_file *swap, t_paquete *pe
     void *contenido = (char *)pedido->buffer->stream + sizeof(uint32_t);
 
     int32_t status = swap_file_escribir_bloque(swap, nro_bloque, contenido);
+
+    if (status != -1)
+        log_info(logger, "## Escritura del bloque: %u", nro_bloque);
 
     void *stream_resp = malloc(sizeof(int32_t));
     memcpy(stream_resp, &status, sizeof(int32_t));
