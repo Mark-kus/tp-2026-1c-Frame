@@ -49,22 +49,36 @@ typedef struct
  */
 typedef bool (*t_refresco_layout)(void);
 
+/**
+ * Descripcion: Registra el callback que la MMU invocará cuando una dirección física
+ * válida caiga fuera de todos los sticks conocidos, para poder re-pedir el layout a
+ * Kernel Memory.
+ * @param refresco Función callback de refresco de layout (o NULL para desactivarlo).
+ * @return No retorna valor (void).
+ */
 void mmu_set_refresco_layout(t_refresco_layout refresco);
 
 /**
- * Reemplaza el layout de sticks. La MMU se queda con `sticks_globales` y destruye el
- * anterior, así que los fds que se quieran conservar tienen que venir ya copiados en
- * la lista nueva (ver mmu_fd_de_stick()).
+ * Descripcion: Reemplaza el layout de sticks. La MMU se queda con sticks_globales y
+ * destruye el anterior, así que los fds que se quieran conservar tienen que venir ya
+ * copiados en la lista nueva (ver mmu_fd_de_stick()).
+ * @param sticks_globales Nueva lista de t_stick_info* con la disposición global de sticks (la MMU toma ownership).
+ * @return No retorna valor (void).
  */
 void mmu_actualizar_sticks(t_list *sticks_globales);
 
 /**
- * Devuelve el socket ya abierto contra `stick_id`, o -1 si la MMU no lo conoce.
- * Lo usa el refresco para no reconectarse a los sticks que ya tenía.
+ * Descripcion: Devuelve el socket ya abierto contra stick_id, o -1 si la MMU no lo
+ * conoce. Lo usa el refresco para no reconectarse a los sticks que ya tenía.
+ * @param stick_id Identificador del stick buscado.
+ * @return Socket (fd) conectado a ese stick, o -1 si no está en la lista actual de sticks.
  */
 int mmu_fd_de_stick(int stick_id);
 
-/** Cuántos sticks conoce la MMU en este momento. */
+/**
+ * Descripcion: Cuántos sticks conoce la MMU en este momento.
+ * @return Cantidad de sticks en la lista actual (0 si no hay ninguna cargada).
+ */
 int mmu_cantidad_sticks(void);
 
 typedef struct
@@ -74,27 +88,44 @@ typedef struct
 } t_resultado_traduccion;
 
 /**
- * Inicializa la MMU con la disposición global de los sticks y el tamaño de segmento.
- * Debe llamarse una vez al arranque del CPU.
- * sticks_globales: lista de t_stick_info* (la MMU toma ownership).
+ * Descripcion: Inicializa la MMU con la disposición global de los sticks y el tamaño
+ * máximo de segmento. Debe llamarse una vez al arranque del CPU.
+ * @param sticks_globales Lista de t_stick_info* con la disposición global de sticks (la MMU toma ownership).
+ * @param tam_max_segmento Tamaño máximo (en bytes) de un segmento, usado para calcular número de segmento y desplazamiento.
+ * @return No retorna valor (void).
  */
 void mmu_init(t_list *sticks_globales, uint32_t tam_max_segmento);
 
 /**
- * Traduce una dirección lógica a una lista de rangos físicos (uno por stick involucrado).
- * Devuelve MMU_SEG_FAULT si:
- *   - num_segmento >= cantidad de segmentos del PCB
- *   - desplazamiento + tamano_bytes se sale del segmento
+ * Descripcion: Traduce una dirección lógica de un proceso a una lista de rangos físicos
+ * (uno por cada stick involucrado). Calcula el número de segmento y el desplazamiento
+ * a partir de dir_logica y el tamaño máximo de segmento, valida que el segmento exista
+ * en la tabla de segmentos del PCB y que el acceso no se salga de él; si la dirección
+ * física resultante cae fuera del layout conocido, intenta refrescarlo mediante el
+ * callback registrado con mmu_set_refresco_layout().
+ * @param pcb Bloque de control del proceso, con su tabla de segmentos.
+ * @param dir_logica Dirección lógica a traducir.
+ * @param tamano_bytes Cantidad de bytes que se van a leer/escribir a partir de esa dirección.
+ * @return Estructura t_resultado_traduccion con status MMU_OK y la lista de rangos
+ * físicos si la traducción fue exitosa, o status MMU_SEG_FAULT y rangos en NULL si el
+ * segmento no existe, el acceso excede el segmento, o alguna dirección física cae fuera
+ * de todos los sticks conocidos.
  */
 t_resultado_traduccion mmu_traducir(t_PCB *pcb, uint32_t dir_logica, uint32_t tamano_bytes);
 
 /**
- * Libera la lista de rangos de un resultado (no libera el struct en sí).
+ * Descripcion: Libera la lista de rangos físicos de un resultado de traducción
+ * (no libera el struct t_resultado_traduccion en sí, sólo su lista interna).
+ * @param r Resultado de traducción cuya lista de rangos se libera.
+ * @return No retorna valor (void).
  */
 void liberar_resultado_traduccion(t_resultado_traduccion *r);
 
 /**
- * Libera la información global de sticks. Llamar en el shutdown del CPU.
+ * Descripcion: Libera la información global de sticks: cierra el socket de cada stick
+ * conocido y destruye la lista, y limpia el callback de refresco de layout y el tamaño
+ * máximo de segmento. Llamar en el shutdown del CPU.
+ * @return No retorna valor (void).
  */
 void mmu_destroy(void);
 

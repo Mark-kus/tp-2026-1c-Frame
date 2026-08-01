@@ -53,13 +53,6 @@ int mmu_fd_de_stick(int stick_id)
     return -1;
 }
 
-// Busca la entrada del segmento `num_seg` por su ID.
-//
-// No se puede indexar por posicion: Kernel Memory manda solo los segmentos vivos del
-// proceso, asi que tras un MEM_FREE la tabla queda rala y la posicion i deja de ser el
-// segmento i. Ej. (MEMORIA_PRE_1.prc): se crean los segmentos 0..3, se liberan el 0 y
-// el 2, se crea el 4 -> llegan [1,3,4]; indexando, el segmento 1 devolveria el 3 y los
-// segmentos 3 y 4 darian SEG_FAULT siendo validos.
 static t_segmento *buscar_entrada_por_id(t_PCB *pcb, uint32_t num_seg)
 {
     if (pcb->tabla_segmentos.entradas == NULL)
@@ -75,7 +68,6 @@ static t_segmento *buscar_entrada_por_id(t_PCB *pcb, uint32_t num_seg)
     return NULL;
 }
 
-// Busca el stick cuyo rango [inicio_global, inicio_global + tamano) contiene cursor.
 static t_stick_info *stick_que_contiene(uint32_t cursor)
 {
     if (sticks == NULL)
@@ -90,7 +82,6 @@ static t_stick_info *stick_que_contiene(uint32_t cursor)
     return NULL;
 }
 
-// ¿El tramo [inicio, inicio + tamano) cae entero dentro de sticks que conocemos?
 static bool rango_cubierto(uint32_t inicio, uint32_t tamano)
 {
     uint32_t cursor = inicio;
@@ -125,7 +116,6 @@ t_resultado_traduccion mmu_traducir(t_PCB *pcb, uint32_t dir_logica, uint32_t ta
     uint32_t num_seg = dir_logica / tam_max_segmento;
     uint32_t desplaz = dir_logica % tam_max_segmento;
 
-    // 1) el proceso nunca creó ese segmento, o ya lo liberó con MEM_FREE
     t_segmento *entrada = buscar_entrada_por_id(pcb, num_seg);
 
     if (entrada == NULL)
@@ -135,7 +125,6 @@ t_resultado_traduccion mmu_traducir(t_PCB *pcb, uint32_t dir_logica, uint32_t ta
         return resultado;
     }
 
-    // 2) el acceso se sale del segmento
     if (desplaz + tamano_bytes > entrada->tamanio)
     {
         log_error(logger, "## PID: %u - SEG_FAULT: acceso fuera del segmento %u (desplaz=%u + tamano=%u > seg_tamano=%u)",
@@ -143,9 +132,6 @@ t_resultado_traduccion mmu_traducir(t_PCB *pcb, uint32_t dir_logica, uint32_t ta
         return resultado;
     }
 
-    // 3) el segmento es válido, pero puede vivir en un stick que se enchufó después de
-    // que arrancamos y que por lo tanto no está en nuestro layout. Antes de dar un
-    // SEG_FAULT sobre una dirección perfectamente buena, se re-pide el layout una vez.
     uint32_t inicio_fisico = entrada->base + desplaz;
 
     if (!rango_cubierto(inicio_fisico, tamano_bytes) && refrescar_layout != NULL)
@@ -155,7 +141,6 @@ t_resultado_traduccion mmu_traducir(t_PCB *pcb, uint32_t dir_logica, uint32_t ta
         refrescar_layout();
     }
 
-    // 4) armar rangos por stick
     uint32_t cursor = inicio_fisico;
     uint32_t restante = tamano_bytes;
     t_list *rangos = list_create();
@@ -165,7 +150,7 @@ t_resultado_traduccion mmu_traducir(t_PCB *pcb, uint32_t dir_logica, uint32_t ta
         t_stick_info *s = stick_que_contiene(cursor);
         if (s == NULL)
         {
-            // Ya se reintentó con el layout fresco: la dirección de verdad no existe.
+
             log_error(logger, "## PID: %u - MMU: dir_fisica_global=%u fuera de todos los sticks conocidos",
                       pcb->PID, cursor);
             list_destroy_and_destroy_elements(rangos, free);
@@ -183,9 +168,9 @@ t_resultado_traduccion mmu_traducir(t_PCB *pcb, uint32_t dir_logica, uint32_t ta
             return resultado;
         }
         r->stick_id = s->stick_id;
-        r->fd = s->fd; // el fd viaja con el rango: execute ya no indexa ningun array
+        r->fd = s->fd;
         r->direccion_fisica = offset_local;
-        r->direccion_global = cursor; // para el log: el offset local se repite entre sticks
+        r->direccion_global = cursor;
         r->tamano = bytes_aca;
         list_add(rangos, r);
 
@@ -212,8 +197,7 @@ void mmu_destroy(void)
 {
     if (sticks != NULL)
     {
-        // La MMU es dueña del layout, y el layout incluye los sockets: cerrarlos acá
-        // evita que el modulo CPU tenga que llevar una lista paralela de fds.
+
         for (int i = 0; i < list_size(sticks); i++)
         {
             t_stick_info *s = list_get(sticks, i);

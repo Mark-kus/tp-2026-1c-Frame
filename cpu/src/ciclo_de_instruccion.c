@@ -25,7 +25,7 @@ t_motivo_retorno ejecutar_ciclo(t_PCB *pcb, int fd_memory, int fd_scheduler)
 {
     while (1)
     {
-        // FETCH
+
         char *instruccion_str = fetch(fd_memory, pcb->PID, pcb->registros.PC);
         if (instruccion_str == NULL)
         {
@@ -33,13 +33,11 @@ t_motivo_retorno ejecutar_ciclo(t_PCB *pcb, int fd_memory, int fd_scheduler)
             return MOTIVO_ERROR;
         }
 
-        // DECODE
         t_instruccion_decodificada instruccion = decode(instruccion_str);
         free(instruccion_str);
 
         uint32_t pc_antes = pcb->registros.PC;
 
-        // SYSCALL (incluye EXIT: el Scheduler decide qué hacer según el nombre de la syscall)
         if (es_syscall(instruccion.tipo))
         {
             int resultado = procesar_syscall(instruccion, pcb, fd_memory, fd_scheduler);
@@ -47,9 +45,6 @@ t_motivo_retorno ejecutar_ciclo(t_PCB *pcb, int fd_memory, int fd_scheduler)
             return (resultado == -1) ? MOTIVO_ERROR : MOTIVO_SYSCALL;
         }
 
-        // EXECUTE — aritméticas/control (SET, SUM, SUB, JNZ, NOOP) e instrucciones de
-        // memoria (MOV_IN, MOV_OUT, COPY_MEM). Estas últimas traducen con la MMU y hacen
-        // el I/O contra los sticks internamente.
         t_mem_status st = execute(instruccion, pcb);
         liberar_argumentos(instruccion.argumentos, instruccion.cantidad_argumentos);
 
@@ -61,11 +56,9 @@ t_motivo_retorno ejecutar_ciclo(t_PCB *pcb, int fd_memory, int fd_scheduler)
         if (st == MEM_ERROR)
             return MOTIVO_ERROR;
 
-        // Incrementar PC solo si EXECUTE no lo modificó (ej. JNZ puede saltar)
         if (pcb->registros.PC == pc_antes)
             pcb->registros.PC++;
 
-        // CHECK INTERRUPT (fin de quantum)
         if (check_interrupt())
         {
             log_info(logger, "## PID: %u - Interrupcion detectada por quantum", pcb->PID);

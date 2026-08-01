@@ -3,14 +3,12 @@
 #include <stdio.h>
 #include <string.h>
 
-// Convierte el valor de un registro (de 8 o 32 bits) a un string numérico,
-// reusando los mismos helpers que usan las instrucciones aritméticas.
 static char *resolver_valor_registro(char *nombre_registro, t_PCB *pcb)
 {
     uint8_t *registro_8 = obtener_registro_8(nombre_registro, pcb);
     if (registro_8 != NULL)
     {
-        char *valor = malloc(4); // uint8_t: hasta 3 dígitos + '\0'
+        char *valor = malloc(4);
         snprintf(valor, 4, "%u", *registro_8);
         return valor;
     }
@@ -18,7 +16,7 @@ static char *resolver_valor_registro(char *nombre_registro, t_PCB *pcb)
     uint32_t *registro_32 = obtener_registro_32(nombre_registro, pcb);
     if (registro_32 != NULL)
     {
-        char *valor = malloc(11); // uint32_t: hasta 10 dígitos + '\0'
+        char *valor = malloc(11);
         snprintf(valor, 11, "%u", *registro_32);
         return valor;
     }
@@ -26,11 +24,6 @@ static char *resolver_valor_registro(char *nombre_registro, t_PCB *pcb)
     return NULL;
 }
 
-// Arma la lista de argumentos que viajan al Scheduler. Para STDIN/STDOUT los
-// argumentos son nombres de registro que hay que resolver a su valor, porque
-// el Scheduler no tiene acceso a los registros de la CPU. El resto de las
-// syscalls ya reciben literales (nombres de mutex, tamaños, prioridades, etc.)
-// y se envían tal cual vinieron en el pseudocódigo.
 static char **resolver_argumentos(t_instruccion_decodificada instruccion, t_PCB *pcb)
 {
     if (instruccion.cantidad_argumentos == 0)
@@ -62,8 +55,6 @@ static void liberar_argumentos_resueltos(char **argumentos, int cantidad)
     free(argumentos);
 }
 
-// Junta los argumentos crudos (tal cual vinieron en el pseudocódigo) separados
-// por espacio, para el log obligatorio de ejecución de la instrucción.
 static char *unir_argumentos_para_log(char **argumentos, int cantidad)
 {
     if (cantidad == 0)
@@ -86,18 +77,15 @@ static char *unir_argumentos_para_log(char **argumentos, int cantidad)
     return resultado;
 }
 
-// Arma el payload de OP_SYSCALL:
-// [uint32_t PID][uint32_t largo_nombre][nombre][uint32_t cant_argumentos]
-//   por cada argumento: [uint32_t largo_arg][arg]
 static void *armar_payload_syscall(t_PCB *pcb, const char *nombre_syscall,
                                    char **argumentos, int cantidad_argumentos,
                                    uint32_t *size_out)
 {
     uint32_t largo_nombre = (uint32_t)strlen(nombre_syscall);
 
-    uint32_t size = sizeof(uint32_t)                  // PID
-                    + sizeof(uint32_t) + largo_nombre // nombre
-                    + sizeof(uint32_t);               // cant_argumentos
+    uint32_t size = sizeof(uint32_t)
+                    + sizeof(uint32_t) + largo_nombre
+                    + sizeof(uint32_t);
 
     uint32_t *largos_argumentos = NULL;
     if (cantidad_argumentos > 0)
@@ -145,7 +133,6 @@ int procesar_syscall(t_instruccion_decodificada instruccion, t_PCB *pcb, int fd_
     log_info(logger, "## PID: %u - Ejecutando: %s - %s", pcb->PID, nombre_syscall, parametros_log);
     free(parametros_log);
 
-    // Las syscalls nunca modifican el PC directamente, así que siempre se incrementa
     pcb->registros.PC++;
 
     if (guardar_contexto(fd_memory, pcb) == -1)

@@ -17,9 +17,18 @@ typedef enum
     MEM_ERROR,     // error de I/O con un stick (conexión, respuesta inválida, etc.)
 } t_mem_status;
 
-// Ejecuta la instrucción. Para MOV_IN/MOV_OUT/COPY_MEM usa la MMU y los sticks
-// El socket de cada stick lo resuelve la MMU y viaja dentro de cada t_rango_fisico.
-// Para el resto (SET/SUM/SUB/JNZ/NOOP) devuelve MEM_OK.
+/**
+ * Descripcion: Ejecuta una instrucción ya decodificada. Para MOV_IN/MOV_OUT/COPY_MEM
+ * traduce la dirección lógica con la MMU y lee/escribe en los sticks correspondientes
+ * (el socket de cada stick lo resuelve la MMU y viaja dentro de cada t_rango_fisico).
+ * Para SET/SUM/SUB/JNZ/NOOP delega en las funciones de registros.h y devuelve MEM_OK.
+ * Para tipos no implementados sólo loguea y devuelve MEM_OK.
+ * @param instruccion Instrucción decodificada a ejecutar.
+ * @param pcb Bloque de control del proceso, con sus registros y tabla de segmentos.
+ * @return MEM_OK si la ejecución fue correcta (o la instrucción no toca memoria),
+ * MEM_SEG_FAULT si la traducción de una dirección de memoria falló, MEM_ERROR si hubo
+ * un error de I/O contra un stick.
+ */
 t_mem_status execute(t_instruccion_decodificada instruccion, t_PCB *pcb);
 
 #endif

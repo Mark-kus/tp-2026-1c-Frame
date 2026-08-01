@@ -1,7 +1,5 @@
 #include "decode.h"
 
-// Devuelve el tamaño en bytes que ocupa un registro por su nombre.
-// AX/BX/CX/DX son de 1 byte; el resto (EAX/EBX/ECX/EDX/SI/DI/PC) son de 4.
 static uint32_t tamano_por_registro(const char *nombre)
 {
     if (nombre == NULL)
@@ -14,8 +12,6 @@ static uint32_t tamano_por_registro(const char *nombre)
     return 4;
 }
 
-// Marca si la instrucción accede a memoria. La dirección lógica NO se calcula acá:
-// vive en un registro (SI/DI) que se lee del PCB en runtime dentro de execute.
 static void analizar_traduccion(t_instruccion_decodificada *inst)
 {
     inst->requiere_traduccion = false;
@@ -27,21 +23,19 @@ static void analizar_traduccion(t_instruccion_decodificada *inst)
     switch (inst->tipo)
     {
     case INST_MOV_IN:
-        // MOV_IN <reg_datos>: lee de la dir. lógica de SI, guarda en <reg_datos>.
-        // El tamaño de la operación es el tamaño del registro de datos.
+
         inst->requiere_traduccion = true;
         inst->tamano_operacion = tamano_por_registro(inst->argumentos[0]);
         break;
 
     case INST_MOV_OUT:
-        // MOV_OUT <reg_datos>: escribe el valor de <reg_datos> en la dir. lógica de DI.
+
         inst->requiere_traduccion = true;
         inst->tamano_operacion = tamano_por_registro(inst->argumentos[0]);
         break;
 
     case INST_COPY_MEM:
-        // COPY_MEM <reg_tamano>: copia de la dir. de SI a la de DI, tantos bytes como
-        // el VALOR del registro <reg_tamano>. El tamaño se resuelve en runtime.
+
         inst->requiere_traduccion = true;
         inst->tamano_operacion = 0;
         break;

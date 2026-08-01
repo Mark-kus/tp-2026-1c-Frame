@@ -1,13 +1,6 @@
 #include "contexto.h"
 #include <string.h>
 
-// Pide a kernel_memory el contexto del proceso con el PID dado.
-// Protocolo:
-//   envía  [uint32_t PID] con OP_SOLICITAR_CONTEXTO
-//   recibe [t_registros][uint32_t cantidad_segmentos][t_segmento × cantidad] con OP_OK
-// Inicialización lazy: si es la primera vez que se pide ese PID,
-// kernel_memory responde con registros en cero y tabla de segmentos vacía.
-// Retorna 0 en éxito, -1 en error.
 int solicitar_contexto(int fd_memory, uint32_t pid, t_PCB *pcb)
 {
     uint32_t *stream = malloc(sizeof(uint32_t));
@@ -63,7 +56,6 @@ int solicitar_contexto(int fd_memory, uint32_t pid, t_PCB *pcb)
         return -1;
     }
 
-    // Reemplazar tabla previa (por si el PCB se reutiliza)
     if (pcb->tabla_segmentos.entradas != NULL)
         free(pcb->tabla_segmentos.entradas);
     pcb->tabla_segmentos.entradas = NULL;
@@ -127,16 +119,6 @@ int guardar_contexto(int fd_memory, t_PCB *pcb)
     return 0;
 }
 
-// Notifica al scheduler que el proceso terminó su turno de CPU.
-// Mapeo de motivos → op_codes del scheduler:
-//   MOTIVO_SEG_FAULT → CPU_FINISH       (el proceso no sigue)
-//   MOTIVO_ERROR     → CPU_FINISH       (falla de comunicación de esta CPU)
-//   MOTIVO_QUANTUM   → CHECK_INTERRUPT  (desalojado, vuelve a READY)
-// Payload: [uint32_t PID][uint32_t motivo]
-//
-// El motivo va explícito: antes se colapsaba todo en el op_code y el Scheduler no
-// tenía cómo distinguir un SEG_FAULT de un fin normal, así que no podía loguear el
-// motivo de finalización que pide el enunciado.
 void devolver_proceso_al_scheduler(int fd_scheduler, uint32_t pid, t_motivo_retorno motivo)
 {
     op_code codigo;

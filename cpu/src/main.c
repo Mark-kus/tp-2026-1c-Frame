@@ -2,8 +2,6 @@
 
 t_log *logger;
 
-// Un stick tal como lo describe Kernel Memory en el layout, antes de que nos
-// conectemos a él.
 typedef struct
 {
     uint32_t tamanio;
@@ -11,11 +9,8 @@ typedef struct
     char *ip;
 } t_stick_remoto;
 
-// Socket contra Kernel Memory. Lo necesita el refresco de layout, que dispara la MMU.
 static int fd_memory_global = -1;
 
-// Identificador de esta CPU (argv[2]). Se guarda porque los sticks a los que hay que
-// conectarse pueden aparecer en cualquier momento, mucho después de main().
 static const char *id_cpu_global = NULL;
 
 static void destruir_stick_remoto(void *ptr)
@@ -25,9 +20,6 @@ static void destruir_stick_remoto(void *ptr)
     free(remoto);
 }
 
-// Pide a kernel_memory el layout:
-//   [uint32 TAM_MAX][uint32 cantidad] + por stick [tamanio][puerto][largo_ip][ip]
-// Devuelve una lista de t_stick_remoto* (destruir con destruir_stick_remoto) o NULL.
 static t_list *solicitar_layout(int fd_memory, uint32_t *out_tam_max)
 {
     uint32_t *dummy = malloc(sizeof(uint32_t));
@@ -113,12 +105,6 @@ static t_list *solicitar_layout(int fd_memory, uint32_t *out_tam_max)
     return remotos;
 }
 
-// Arma el layout que usa la MMU a partir de lo que reportó Kernel Memory, conectándose
-// a los sticks que todavía no conocíamos y reusando los sockets de los que sí.
-//
-// El índice del stick en el layout es estable: agregar_stick() de Kernel Memory siempre
-// appendea al final, así que el stick i de hoy es el stick i de siempre y su base_global
-// no cambia. Por eso alcanza con mmu_fd_de_stick(i) para saber si ya estábamos conectados.
 static t_list *construir_layout(t_list *remotos)
 {
     t_list *lista = list_create();
@@ -152,7 +138,6 @@ static t_list *construir_layout(t_list *remotos)
                 return NULL;
             }
 
-            // El stick necesita el identificador para su log obligatorio de conexión.
             identificarse_como_cpu(fd, id_cpu_global);
 
             log_info(logger, "## Conectado al Memory Stick %d (%s:%u, %u bytes)",
@@ -172,9 +157,6 @@ static t_list *construir_layout(t_list *remotos)
     return lista;
 }
 
-// Re-pide el layout y actualiza la MMU. Devuelve true si cambió algo.
-// La MMU la llama cuando se topa con una dirección física que no cae en ningún stick
-// conocido, que es justo lo que pasa cuando alguien enchufa un Memory Stick nuevo.
 static bool refrescar_layout(void)
 {
     uint32_t tam_max = 0;
@@ -193,8 +175,7 @@ static bool refrescar_layout(void)
 
     if (reportados < conocidos)
     {
-        // Un stick se desconectó: Kernel Memory ya avisó corrupción y el sistema está
-        // yendo a BSOD. No se toca el layout para no quedar con fds cerrados a mitad.
+
         log_warning(logger, "## Kernel Memory reporta menos sticks (%d) de los que conocíamos (%d); no se actualiza el layout",
                     reportados, conocidos);
         list_destroy_and_destroy_elements(remotos, destruir_stick_remoto);
@@ -243,11 +224,6 @@ int main(int argc, char *argv[])
     char *puerto_scheduler_int = config_get_required(configuracion, "PORT_KERNEL_SCHEDULER_INT");
     char *puerto_memory = config_get_required(configuracion, "PORT_KERNEL_MEMORY");
 
-    // IP_MEMORY_STICK y PORTS_MEMORY_STICK ya no se leen: la ubicación de los sticks la
-    // dicta Kernel Memory en el layout. Sacarlos del config era la única forma de poder
-    // conectarse a un stick enchufado después de que esta CPU arrancara, y de paso
-    // elimina el supuesto de que todos los sticks viven en la misma IP.
-
     int fd_scheduler = crear_conexion(ip_scheduler, puerto_scheduler);
     if (fd_scheduler == -1)
     {
@@ -269,7 +245,6 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    // Handshakes con scheduler y memory antes de tocar sticks
     if (_realizar_handshake_cliente(fd_scheduler, ROLE_CPU) == -1 ||
         _realizar_handshake_cliente(fd_scheduler_int, ROLE_CPU_INTERRUPT) == -1 ||
         _realizar_handshake_cliente(fd_memory, ROLE_CPU) == -1)
@@ -278,9 +253,6 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    // El Scheduler ve dos conexiones separadas (despacho e interrupciones) y no tiene
-    // forma de saber que son de la misma CPU: se manda el identificador por ambas
-    // para que las pueda aparear.
     if (identificarse_como_cpu(fd_scheduler, id_cpu) == -1 ||
         identificarse_como_cpu(fd_scheduler_int, id_cpu) == -1)
     {
@@ -288,8 +260,6 @@ int main(int argc, char *argv[])
         abort();
     }
 
-    // Kernel Memory también necesita el identificador para su log obligatorio de
-    // conexión de CPU: por el handshake solo le llega el rol, no quién es.
     if (identificarse_como_cpu(fd_memory, id_cpu) == -1)
     {
         log_error(logger, "## Error identificándose ante Kernel Memory");
@@ -298,9 +268,6 @@ int main(int argc, char *argv[])
 
     fd_memory_global = fd_memory;
 
-    // Layout inicial: TAM_MAX_SEGMENTO + los sticks que Kernel Memory tenga registrados
-    // en este momento, con su ip y su puerto. Si todavía no hay ninguno no pasa nada: en
-    // cuanto aparezca uno y un proceso lo toque, la MMU dispara el refresco.
     uint32_t tam_max_segmento = 0;
     t_list *remotos = solicitar_layout(fd_memory, &tam_max_segmento);
     if (remotos == NULL)
@@ -324,17 +291,13 @@ int main(int argc, char *argv[])
 
     mmu_actualizar_sticks(sticks_info);
 
-    // A partir de acá la MMU se auto-repara: si traduce una dirección que no cae en
-    // ningún stick conocido, vuelve a pedir el layout y se conecta a lo que falte.
     mmu_set_refresco_layout(refrescar_layout);
 
-    // Hilo dedicado a escuchar interrupciones del Scheduler
     iniciar_listener_interrupciones(fd_scheduler_int);
 
-    // Ciclo principal: recibir proceso del scheduler y ejecutarlo
     while (1)
     {
-        // 1. Recibir PID del Kernel Scheduler
+
         t_paquete *paquete = recibir_paquete_socket(fd_scheduler);
         if (paquete == NULL)
         {
@@ -353,7 +316,6 @@ int main(int argc, char *argv[])
         memcpy(&pid, paquete->buffer->stream, sizeof(uint32_t));
         eliminar_paquete(paquete);
 
-        // 2. Confirmar al scheduler que el proceso está corriendo
         uint32_t *stream_respuesta = malloc(sizeof(uint32_t));
         if (stream_respuesta == NULL)
         {
@@ -379,8 +341,6 @@ int main(int argc, char *argv[])
             break;
         }
 
-        // Se descartan interrupciones viejas y se declara cuál es el proceso actual,
-        // para que una interrupción atrasada no le caiga a este proceso.
         interrupt_drenar();
         interrupt_set_pid_actual(pid);
 
@@ -388,9 +348,6 @@ int main(int argc, char *argv[])
 
         interrupt_clear_pid_actual();
 
-        // MOTIVO_ERROR: falla de comunicación. No se puede guardar el contexto (justamente
-        // falló la comunicación), pero SÍ hay que avisarle al Scheduler: si esta CPU se
-        // apaga en silencio, el proceso queda en EXEC para siempre y nadie lo saca.
         if (motivo == MOTIVO_ERROR)
         {
             devolver_proceso_al_scheduler(fd_scheduler, pcb.PID, MOTIVO_ERROR);
@@ -399,8 +356,6 @@ int main(int argc, char *argv[])
             break;
         }
 
-        // MOTIVO_SYSCALL: procesar_syscall ya guardó el contexto y devolvió el
-        // proceso al Scheduler (OP_SYSCALL); no repetir el guardado ni el aviso.
         if (motivo != MOTIVO_SYSCALL)
         {
             if (guardar_contexto(fd_memory, &pcb) == -1)
@@ -418,8 +373,6 @@ int main(int argc, char *argv[])
             free(pcb.tabla_segmentos.entradas);
     }
 
-    // Cleanup. Los sockets de los sticks los cierra mmu_destroy(), que es quien
-    // tiene el layout con sus fds.
     close(fd_memory);
     close(fd_scheduler);
     close(fd_scheduler_int);

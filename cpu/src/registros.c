@@ -1,6 +1,5 @@
 #include <registros.h>
 
-// Buscamos abstraer la repeticion de "if(strcmp(arg, "AX") == 0)" en el execute
 uint8_t *obtener_registro_8(char *nombre, t_PCB *pcb)
 {
     if (strcmp(nombre, "AX") == 0)
@@ -62,7 +61,7 @@ void instruccion_set(t_instruccion_decodificada instruccion, t_PCB *pcb)
     valor_string = instruccion.argumentos[1];
 
     registro_8 = obtener_registro_8(nombre_registro, pcb);
-    // Comprobamos el tipo de registro que tenemos (si normal o extendido)
+
     if (registro_8 != NULL)
     {
         *registro_8 = (uint8_t)atoi(valor_string);
@@ -97,8 +96,6 @@ void instruccion_sum(t_instruccion_decodificada instruccion, t_PCB *pcb)
     uint32_t *destino_32;
     uint32_t *origen_32;
 
-    // Nos fijamos que tipo de registro nos vino(si hay que hacer suma de 8 bits o de 32)
-    // Si los punteros regresan en NULL es porque es de 32
     destino_8 = obtener_registro_8(instruccion.argumentos[0], pcb);
     origen_8 = obtener_registro_8(instruccion.argumentos[1], pcb);
 
@@ -133,7 +130,7 @@ void instruccion_sub(t_instruccion_decodificada instruccion, t_PCB *pcb)
 
     uint32_t *destino_32;
     uint32_t *origen_32;
-    // Nos fijamos de que tipo son los registros. Tenemos que contemplar el tamaño de lo que nos viene.
+
     destino_8 = obtener_registro_8(instruccion.argumentos[0], pcb);
     origen_8 = obtener_registro_8(instruccion.argumentos[1], pcb);
 

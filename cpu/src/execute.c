@@ -2,12 +2,6 @@
 #include <execute.h>
 #include <mensajes.h>
 
-// ============================================================================
-// I/O contra un Memory Stick (patrón de fetch.c)
-// ============================================================================
-
-// Envía [dir_fisica][cantidad] con OP_MEMORY_READ y copia la respuesta en `destino`.
-// Retorna 0 en éxito, -1 en error.
 static int leer_stick(int fd_stick, uint32_t dir_fisica, uint32_t cantidad, void *destino)
 {
     uint32_t size = sizeof(uint32_t) * 2;
@@ -35,8 +29,6 @@ static int leer_stick(int fd_stick, uint32_t dir_fisica, uint32_t cantidad, void
     return 0;
 }
 
-// Envía [dir_fisica][cantidad][datos] con OP_MEMORY_WRITE y espera OP_OK.
-// Retorna 0 en éxito, -1 en error.
 static int escribir_stick(int fd_stick, uint32_t dir_fisica, uint32_t cantidad, const void *datos)
 {
     uint32_t size = sizeof(uint32_t) * 2 + cantidad;
@@ -70,11 +62,6 @@ static int escribir_stick(int fd_stick, uint32_t dir_fisica, uint32_t cantidad, 
     return 0;
 }
 
-// ============================================================================
-// Consolidación multi-stick: un acceso lógico puede caer en varios sticks.
-// ============================================================================
-
-// Interpreta hasta 4 bytes como entero sin signo, solo para el log de "Valor".
 static uint32_t bytes_a_uint(const void *datos, uint32_t cantidad)
 {
     uint32_t valor = 0;
@@ -82,7 +69,6 @@ static uint32_t bytes_a_uint(const void *datos, uint32_t cantidad)
     return valor;
 }
 
-// Lee todos los rangos hacia un buffer contiguo ya alocado (de tamaño total).
 static int leer_rangos(t_list *rangos, void *buffer, t_PCB *pcb)
 {
     uint32_t offset = 0;
@@ -94,8 +80,7 @@ static int leer_rangos(t_list *rangos, void *buffer, t_PCB *pcb)
             log_error(logger, "## PID: %u - Error leyendo del stick %d", pcb->PID, r->stick_id);
             return -1;
         }
-        // Se loguea la dirección GLOBAL, no el offset local: dos posiciones de sticks
-        // distintos comparten offset local (las dos serían "0") y el log queda ambiguo.
+
         log_info(logger, "## PID: %u - Acción: LEER - Dirección Física: %u - Valor: %u",
                  pcb->PID, r->direccion_global, bytes_a_uint((char *)buffer + offset, r->tamano));
         offset += r->tamano;
@@ -103,7 +88,6 @@ static int leer_rangos(t_list *rangos, void *buffer, t_PCB *pcb)
     return 0;
 }
 
-// Escribe el buffer contiguo repartiéndolo entre los rangos.
 static int escribir_rangos(t_list *rangos, const void *buffer, t_PCB *pcb)
 {
     uint32_t offset = 0;
@@ -122,11 +106,6 @@ static int escribir_rangos(t_list *rangos, const void *buffer, t_PCB *pcb)
     return 0;
 }
 
-// ============================================================================
-// Instrucciones de memoria
-// ============================================================================
-
-// MOV_IN <reg>: lee de la dir. lógica de SI, guarda en <reg>.
 static t_mem_status ejecutar_mov_in(t_instruccion_decodificada inst, t_PCB *pcb)
 {
     char *reg = inst.argumentos[0];
@@ -155,7 +134,6 @@ static t_mem_status ejecutar_mov_in(t_instruccion_decodificada inst, t_PCB *pcb)
         return MEM_ERROR;
     }
 
-    // Guardar lo leído en el registro destino según su tamaño
     uint8_t *reg8 = obtener_registro_8(reg, pcb);
     if (reg8 != NULL)
         *reg8 = *(uint8_t *)buffer;
@@ -170,7 +148,6 @@ static t_mem_status ejecutar_mov_in(t_instruccion_decodificada inst, t_PCB *pcb)
     return MEM_OK;
 }
 
-// MOV_OUT <reg>: escribe el valor de <reg> en la dir. lógica de DI.
 static t_mem_status ejecutar_mov_out(t_instruccion_decodificada inst, t_PCB *pcb)
 {
     char *reg = inst.argumentos[0];
@@ -180,7 +157,6 @@ static t_mem_status ejecutar_mov_out(t_instruccion_decodificada inst, t_PCB *pcb
     log_info(logger, "## PID: %u - Ejecutando: %s - %s",
              pcb->PID, instruccion_a_string(inst.tipo), reg);
 
-    // Volcar el valor del registro a un buffer del tamaño de la operación
     void *buffer = malloc(tam);
     if (buffer == NULL)
         return MEM_ERROR;
@@ -207,7 +183,6 @@ static t_mem_status ejecutar_mov_out(t_instruccion_decodificada inst, t_PCB *pcb
     return rc == 0 ? MEM_OK : MEM_ERROR;
 }
 
-// COPY_MEM <reg>: copia desde la dir. de SI hacia la de DI, tantos bytes como el valor de <reg>.
 static t_mem_status ejecutar_copy_mem(t_instruccion_decodificada inst, t_PCB *pcb)
 {
     char *reg_tam = inst.argumentos[0];
@@ -217,7 +192,6 @@ static t_mem_status ejecutar_copy_mem(t_instruccion_decodificada inst, t_PCB *pc
     log_info(logger, "## PID: %u - Ejecutando: %s - %s",
              pcb->PID, instruccion_a_string(inst.tipo), reg_tam);
 
-    // El tamaño es el VALOR del registro (no su ancho)
     uint32_t tam = 0;
     uint8_t *reg8 = obtener_registro_8(reg_tam, pcb);
     if (reg8 != NULL)
@@ -229,9 +203,8 @@ static t_mem_status ejecutar_copy_mem(t_instruccion_decodificada inst, t_PCB *pc
             tam = *reg32;
     }
     if (tam == 0)
-        return MEM_OK; // nada que copiar
+        return MEM_OK;
 
-    // Traducir ambas direcciones ANTES de tocar memoria (si cualquiera falla, no se copia nada)
     t_resultado_traduccion trad_origen = mmu_traducir(pcb, origen, tam);
     if (trad_origen.status == MMU_SEG_FAULT)
         return MEM_SEG_FAULT;
@@ -261,10 +234,6 @@ static t_mem_status ejecutar_copy_mem(t_instruccion_decodificada inst, t_PCB *pc
     liberar_resultado_traduccion(&trad_destino);
     return resultado;
 }
-
-// ============================================================================
-// Dispatch
-// ============================================================================
 
 t_mem_status execute(t_instruccion_decodificada instruccion, t_PCB *pcb)
 {

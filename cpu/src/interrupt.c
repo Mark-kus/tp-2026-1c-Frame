@@ -2,9 +2,6 @@
 
 sem_t sem_interrupcion;
 
-// PID que esta ejecutando esta CPU en este momento (0 = ninguno). Sirve para
-// descartar una interrupcion que llego tarde y ya no corresponde al proceso
-// cargado: sin esto, la interrupcion se le aplicaria al proceso siguiente.
 static uint32_t pid_en_ejecucion = 0;
 static bool hay_proceso_cargado = false;
 static pthread_mutex_t mutex_pid_ejecucion = PTHREAD_MUTEX_INITIALIZER;
@@ -26,9 +23,7 @@ void interrupt_clear_pid_actual(void)
 
 void interrupt_drenar(void)
 {
-    // Se descartan interrupciones viejas antes de arrancar un proceso nuevo: una
-    // que haya quedado sin consumir (p. ej. porque llego durante una syscall) le
-    // caeria al proceso que viene, que no tiene nada que ver.
+
     while (sem_trywait(&sem_interrupcion) == 0)
         ;
 }
@@ -55,8 +50,7 @@ static void *listener_interrupciones(void *fd_ptr)
 
             if (es_para_el_proceso_actual)
             {
-                // El texto exacto "## Interrupción recibida" es log obligatorio: el
-                // detalle va aparte para no ensuciar la línea que se busca al corregir.
+
                 log_info(logger, "## Interrupción recibida");
                 log_debug(logger, "## Interrupción del Scheduler (PID %u, motivo %u)",
                          pid_interrumpido, motivo);
@@ -71,7 +65,6 @@ static void *listener_interrupciones(void *fd_ptr)
         eliminar_paquete(paquete);
     }
 
-    /* Si salimos del loop, cerramos el descriptor para evitar fugas */
     close(fd);
     return NULL;
 }

@@ -3,7 +3,6 @@
 char *fetch(int fd_memoria, uint32_t pid, uint32_t pc) {
     log_info(logger, "## PID: %u - FETCH - Program Counter: %u", pid, pc);
 
-    // Construir request: [uint32_t PID][uint32_t PC]
     uint32_t size = sizeof(uint32_t) * 2;
     void *stream = malloc(size);
     if (stream == NULL) {
@@ -20,7 +19,6 @@ char *fetch(int fd_memoria, uint32_t pid, uint32_t pc) {
         return NULL;
     }
 
-    // Recibir respuesta: [uint32_t len][char[len] instruccion]
     t_paquete *respuesta = recibir_paquete_socket(fd_memoria);
     if (respuesta == NULL) {
         log_error(logger, "## PID: %u - Error al recibir respuesta de FETCH del Kernel Memory", pid);
@@ -33,7 +31,6 @@ char *fetch(int fd_memoria, uint32_t pid, uint32_t pc) {
         return NULL;
     }
 
-    // KM envía el string con null terminator incluido en el size
     char *instruccion = malloc(respuesta->buffer->size);
     memcpy(instruccion, respuesta->buffer->stream, respuesta->buffer->size);
 
