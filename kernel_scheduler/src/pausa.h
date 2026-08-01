@@ -17,32 +17,68 @@
 
 // --- Trabajo disponible ---------------------------------------------------
 
-/** Despierta al planificador. Llamar SIEMPRE despues de soltar otros locks. */
+/**
+ * Descripcion: Marca que hay trabajo disponible y despierta al planificador
+ * (loop_planificador) si estaba esperando. Llamar SIEMPRE despues de soltar
+ * otros locks.
+ * @return No retorna valor (void).
+ */
 void notificar_planificador(void);
 
-/** Bloquea hasta que haya trabajo para despachar. */
+/**
+ * Descripcion: Bloquea al caller hasta que haya trabajo para despachar
+ * (notificado con notificar_planificador()), y consume el aviso.
+ * @return No retorna valor (void).
+ */
 void esperar_trabajo(void);
 
 // --- Pausa de planificacion (compactacion / BSOD) -------------------------
 
+/**
+ * Descripcion: Marca la planificación como pausada, para que el planificador
+ * no despache nuevos procesos a CPU mientras dure la compactación o el BSOD.
+ * @return No retorna valor (void).
+ */
 void pausar_planificacion(void);
+
+/**
+ * Descripcion: Marca la planificación como no pausada, despierta a quien
+ * esperaba esta_pausado() y notifica al planificador para que retome el despacho.
+ * @return No retorna valor (void).
+ */
 void reanudar_planificacion(void);
 
 /**
- * Se consulta DENTRO de la seccion critica de listado_cpus, para que no exista
+ * Descripcion: Indica si la planificación está actualmente pausada. Se
+ * consulta DENTRO de la seccion critica de listado_cpus, para que no exista
  * ventana entre marcar la pausa y elegir CPU.
+ * @return true si la planificación está pausada, false en caso contrario.
  */
 bool esta_pausado(void);
 
 // --- Espera de desalojos (compactacion) -----------------------------------
 
-/** Fija cuantas CPUs se mandaron a desalojar antes de esperarlas. */
+/**
+ * Descripcion: Fija cuantas CPUs se mandaron a desalojar antes de esperarlas
+ * con esperar_desalojos().
+ * @param cantidad Cantidad de CPUs con desalojo pendiente a esperar.
+ * @return No retorna valor (void).
+ */
 void fijar_desalojos_pendientes(int cantidad);
 
-/** Bloquea hasta que todas las CPUs marcadas hayan confirmado el desalojo. */
+/**
+ * Descripcion: Bloquea al caller hasta que todas las CPUs marcadas con
+ * fijar_desalojos_pendientes() hayan confirmado el desalojo.
+ * @return No retorna valor (void).
+ */
 void esperar_desalojos(void);
 
-/** Una CPU confirmo su desalojo. Llamar ANTES de cualquier pedido a Kernel Memory. */
+/**
+ * Descripcion: Registra que una CPU confirmo su desalojo, decrementando el
+ * contador de desalojos pendientes y despertando a esperar_desalojos() cuando
+ * llega a cero. Llamar ANTES de cualquier pedido a Kernel Memory.
+ * @return No retorna valor (void).
+ */
 void notificar_desalojo_completado(void);
 
 #endif

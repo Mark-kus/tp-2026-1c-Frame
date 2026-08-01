@@ -22,28 +22,35 @@ typedef struct
 } t_solicitud_syscall;
 
 /**
- * Deserializa el payload de un paquete OP_SYSCALL.
- * Devuelve NULL si el paquete está malformado o truncado.
+ * Descripcion: Deserializa el payload de un paquete OP_SYSCALL (PID, nombre de
+ * la syscall y sus argumentos) armando un t_solicitud_syscall.
+ * @param buffer Buffer con el payload crudo recibido de la CPU.
+ * @return Solicitud de syscall deserializada (el caller la libera con destruir_solicitud_syscall()), o NULL si el paquete está malformado o truncado.
  */
 t_solicitud_syscall *deserializar_syscall(t_buffer *buffer);
 
+/**
+ * Descripcion: Libera una solicitud de syscall deserializada (su nombre y
+ * argumentos) devuelta por deserializar_syscall().
+ * @param solicitud Solicitud a destruir (puede ser NULL).
+ * @return No retorna valor (void).
+ */
 void destruir_solicitud_syscall(t_solicitud_syscall *solicitud);
 
 /**
- * Punto de entrada del dispatcher de syscalls: loguea la solicitud y rutea
+ * Descripcion: Punto de entrada del dispatcher de syscalls: loguea la solicitud y rutea
  * por nombre (vía string_a_instruccion, compartido con el módulo CPU) al
  * handler correspondiente.
  *
  * A diferencia de CPU_FINISH/CHECK_INTERRUPT, acá quién libera la CPU
  * depende de la syscall: EXIT y las que bloquean (IO, MUTEX_LOCK cuando el
- * mutex está tomado) llaman a liberar_cpu(); MUTEX_CREATE/UNLOCK y (a
- * futuro) las de memoria vuelven a despachar el mismo proceso a la misma
- * CPU sin liberarla, tal como pide el enunciado.
- *
- * Implementado en esta pasada: EXIT y Mutex (create/lock/unlock, con
- * herencia de prioridades). IO y memoria son stubs: bloquean/reencolan el
- * proceso mínimamente correcto para el estado, pero no disparan la
- * operación real todavía (queda para una próxima pasada).
+ * mutex está tomado) llaman a liberar_cpu(); MUTEX_CREATE/UNLOCK, INIT_PROC,
+ * MEM_FREE y MEM_ALLOC (cuando no finaliza el proceso) vuelven a despachar el
+ * mismo proceso a la misma CPU sin liberarla, tal como pide el enunciado.
+ * @param cpu CPU que atendió la syscall y que se libera o redespacha según el caso.
+ * @param pcb Proceso que solicitó la syscall.
+ * @param solicitud Solicitud de syscall ya deserializada (nombre y argumentos).
+ * @return No retorna valor (void).
  */
 void atender_syscall(t_cpu_context *cpu, t_PCB *pcb, t_solicitud_syscall *solicitud);
 
